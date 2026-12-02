@@ -156,78 +156,49 @@ export async function getOverview() {
   const weekStart = new Date(todayStart.getTime() - 7 * 24 * 60 * 60 * 1000)
   const monthStart = new Date(todayStart.getTime() - 30 * 24 * 60 * 60 * 1000)
 
-  const [packagesToday] = await db
-    .select({ value: count() })
-    .from(packages)
-    .where(gte(packages.receivedAt, todayStart))
-
-  const [packages7d] = await db
-    .select({ value: count() })
-    .from(packages)
-    .where(gte(packages.receivedAt, weekStart))
-
-  const [packages30d] = await db
-    .select({ value: count() })
-    .from(packages)
-    .where(gte(packages.receivedAt, monthStart))
-
-  const [packagesTotal] = await db.select({ value: count() }).from(packages)
-
-  const [pendingPreAlerts] = await db
-    .select({ value: count() })
-    .from(preAlerts)
-    .where(eq(preAlerts.status, 'pending'))
-
-  const [inTransit] = await db
-    .select({ value: count() })
-    .from(packages)
-    .where(eq(packages.status, 'in_transit'))
-
-  const [readyForPickup] = await db
-    .select({ value: count() })
-    .from(packages)
-    .where(eq(packages.status, 'ready_for_pickup'))
-
-  const [delivered] = await db
-    .select({ value: count() })
-    .from(packages)
-    .where(eq(packages.status, 'delivered'))
-
-  const [readyDue] = await db
+  const [packageStats] = await db
     .select({
-      total: sql<string>`coalesce(sum(${packages.totalDueJmd}), 0)`,
+      today: sql<number>`count(*) filter (where ${packages.receivedAt} >= ${todayStart})`,
+      week: sql<number>`count(*) filter (where ${packages.receivedAt} >= ${weekStart})`,
+      month: sql<number>`count(*) filter (where ${packages.receivedAt} >= ${monthStart})`,
+      total: count(),
+      inTransit: sql<number>`count(*) filter (where ${packages.status} = 'in_transit')`,
+      ready: sql<number>`count(*) filter (where ${packages.status} = 'ready_for_pickup')`,
+      delivered: sql<number>`count(*) filter (where ${packages.status} = 'delivered')`,
+      readyDue: sql<string>`coalesce(sum(case when ${packages.status} = 'ready_for_pickup' and ${packages.billingStatus} = 'ready' then ${packages.totalDueJmd} else 0 end), 0)`,
+      revenue: sql<string>`coalesce(sum(case when ${packages.receivedAt} >= ${monthStart} then case when ${packages.billingStatus} in ('ready', 'paid') then ${packages.totalDueJmd} else ${packages.estimatedFreightJmd} end else 0 end), 0)`,
     })
     .from(packages)
-    .where(and(eq(packages.status, 'ready_for_pickup'), eq(packages.billingStatus, 'ready')))
 
-  const customerStats = await getCustomerSignupStats()
-  const deliveryRequestStats = await getDeliveryRequestSubmissionStats()
-  const bankTransferProofStats = await getBankTransferProofSubmissionStats()
-
-  const [revenueRow] = await db
-    .select({
-      total: sql<string>`coalesce(sum(case when ${packages.billingStatus} in ('ready', 'paid') then ${packages.totalDueJmd} else ${packages.estimatedFreightJmd} end), 0)`,
-    })
-    .from(packages)
-    .where(gte(packages.receivedAt, monthStart))
-
-  const revenue = parseFloat(revenueRow?.total ?? '0')
+  const [
+    [pendingPreAlerts],
+    [activeClerks],
+    customerStats,
+    deliveryRequestStats,
+    bankTransferProofStats,
+  ] = await Promise.all([
+    db.select({ value: count() }).from(preAlerts).where(eq(preAlerts.status, 'pending')),
+    db.select({ value: count() }).from(users).where(and(eq(users.role, 'clerk'), eq(users.isActive, true))),
+    getCustomerSignupStats(),
+    getDeliveryRequestSubmissionStats(),
+    getBankTransferProofSubmissionStats(),
+  ])
 
   return {
-    packages_today: packagesToday?.value ?? 0,
-    packages_7d: packages7d?.value ?? 0,
-    packages_30d: packages30d?.value ?? 0,
-    packages_total: packagesTotal?.value ?? 0,
+    packages_today: Number(packageStats?.today ?? 0),
+    packages_7d: Number(packageStats?.week ?? 0),
+    packages_30d: Number(packageStats?.month ?? 0),
+    packages_total: Number(packageStats?.total ?? 0),
     pending_pre_alerts: pendingPreAlerts?.value ?? 0,
-    in_transit: inTransit?.value ?? 0,
-    ready_for_pickup_count: readyForPickup?.value ?? 0,
-    ready_for_pickup_due_jmd: parseFloat(readyDue?.total ?? '0'),
-    delivered_count: delivered?.value ?? 0,
+    in_transit: Number(packageStats?.inTransit ?? 0),
+    ready_for_pickup_count: Number(packageStats?.ready ?? 0),
+    ready_for_pickup_due_jmd: parseFloat(packageStats?.readyDue ?? '0'),
+    delivered_count: Number(packageStats?.delivered ?? 0),
+    active_clerks: activeClerks?.value ?? 0,
     ...customerStats,
     ...deliveryRequestStats,
     ...bankTransferProofStats,
-    revenue_30d_jmd: revenue,
-    revenue_30d_usd: revenue,
+    revenue_30d_jmd: parseFloat(packageStats?.revenue ?? '0'),
   }
 }
 

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { useCustomerData } from '../../context/CustomerDataContext'
-import { BANK_TRANSFER_DETAILS } from '../../content/bankTransfer'
+import { BANK_TRANSFER_ACCOUNTS, BANK_TRANSFER_REFERENCE_NOTE } from '../../content/bankTransfer'
 import {
   isOnboardingComplete,
   isRecentAccount,
@@ -214,10 +214,17 @@ export function CustomerOnboardingTour({ justSignedUp = false }: { justSignedUp?
                 Pay freight and duties in Jamaican dollars by bank transfer. Include your BOSS ID in the
                 reference so we can match your payment.
               </p>
-              <div className="rounded-xl border border-border bg-background px-4 py-4 text-sm">
-                <p className="font-semibold">{BANK_TRANSFER_DETAILS.bankName}</p>
-                <p className="mt-1 font-mono text-boss-gold">{BANK_TRANSFER_DETAILS.accountNumber}</p>
-                <p className="mt-2 text-xs text-muted">{BANK_TRANSFER_DETAILS.referenceNote}</p>
+              <div className="space-y-2">
+                {BANK_TRANSFER_ACCOUNTS.map((account) => (
+                  <div
+                    key={account.id}
+                    className="rounded-xl border border-border bg-background px-4 py-3 text-sm"
+                  >
+                    <p className="font-semibold">{account.bankName}</p>
+                    <p className="mt-1 font-mono text-boss-gold">{account.accountNumber}</p>
+                  </div>
+                ))}
+                <p className="text-xs text-muted">{BANK_TRANSFER_REFERENCE_NOTE}</p>
               </div>
               <Link
                 to="/dashboard/bank-transfer"

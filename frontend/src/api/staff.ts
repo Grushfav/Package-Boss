@@ -13,6 +13,8 @@ export interface WarehouseSummary {
   pending_customer_requests?: number
   open_shipments?: number
   status_counts?: Record<string, number>
+  no_shipment_status_counts?: Record<string, number>
+  no_shipment_packages_today?: number
 }
 
 export async function fetchWarehouseSummary(): Promise<WarehouseSummary> {
@@ -271,6 +273,7 @@ export async function fetchWarehousePackages(options: {
   from?: string
   to?: string
   status?: string
+  shipmentId?: string
   limit?: number
   offset?: number
 }): Promise<{ packages: Package[]; total: number; limit?: number; offset?: number }> {
@@ -284,6 +287,7 @@ export async function fetchWarehousePackages(options: {
       from: options.from || undefined,
       to: options.to || undefined,
       status: options.status || undefined,
+      shipment_id: options.shipmentId || undefined,
       limit: options.limit,
       offset: options.offset,
     },
@@ -604,6 +608,7 @@ export interface ShipmentSummary {
   created_by_name?: string | null
   departed_at?: string | null
   package_count: number
+  status_counts?: Record<string, number>
   total_weight_lbs: number
   created_at: string
   updated_at: string

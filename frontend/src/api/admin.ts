@@ -103,6 +103,8 @@ export async function fetchAdminOverview(): Promise<AdminOverview> {
     bank_transfer_proofs_active: data.bank_transfer_proofs_active ?? 0,
     bank_transfer_proofs_today: data.bank_transfer_proofs_today ?? 0,
     bank_transfer_proofs_total: data.bank_transfer_proofs_total ?? 0,
+    active_clerks: data.active_clerks ?? 0,
+    revenue_30d_jmd: data.revenue_30d_jmd ?? 0,
   }
 }
 

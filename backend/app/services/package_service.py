@@ -566,6 +566,7 @@ def list_warehouse_packages(
     from_date: str | None = None,
     to_date: str | None = None,
     status: str | None = None,
+    shipment_id: str | None = None,
     limit: int = 100,
     offset: int = 0,
 ) -> tuple[list[Package], int]:
@@ -585,6 +586,11 @@ def list_warehouse_packages(
 
     if status:
         query = query.filter(Package.status == status)
+
+    if shipment_id == "none":
+        query = query.filter(Package.shipment_id.is_(None))
+    elif shipment_id:
+        query = query.filter(Package.shipment_id == uuid.UUID(shipment_id))
 
     query = query.order_by(Package.received_at.desc(), Package.tracking_number.desc())
     total = query.count()
@@ -828,6 +834,17 @@ def get_warehouse_summary() -> dict:
     status_counts = {
         status: Package.query.filter_by(status=status).count() for status in WORKFLOW_STATUSES
     }
+    no_shipment_status_counts = {
+        status: Package.query.filter(
+            Package.status == status,
+            Package.shipment_id.is_(None),
+        ).count()
+        for status in WORKFLOW_STATUSES
+    }
+    no_shipment_today = Package.query.filter(
+        Package.received_at >= today_start,
+        Package.shipment_id.is_(None),
+    ).count()
 
     return {
         "print_queue_pending": print_queue_pending,
@@ -842,4 +859,6 @@ def get_warehouse_summary() -> dict:
             count_open_delivery_requests() + count_open_transfer_proofs()
         ),
         "status_counts": status_counts,
+        "no_shipment_status_counts": no_shipment_status_counts,
+        "no_shipment_packages_today": no_shipment_today,
     }

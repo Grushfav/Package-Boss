@@ -56,12 +56,23 @@ def _recent_signups_query(start: datetime):
 def get_customer_signup_stats() -> dict:
     today_start = _today_start()
     week_start = today_start - timedelta(days=7)
+    customer_filter = (
+        User.role == "customer",
+        User.shipping_id != UNIDENTIFIED_HOLDER_SHIPPING_ID,
+    )
+    row = (
+        db.session.query(
+            func.count(case((User.created_at >= today_start, 1))).label("today"),
+            func.count(case((User.created_at >= week_start, 1))).label("week"),
+            func.count(User.id).label("total"),
+        )
+        .filter(*customer_filter)
+        .one()
+    )
     return {
-        "customers_today": _customer_signups_query()
-        .filter(User.created_at >= today_start)
-        .count(),
-        "customers_7d": _recent_signups_query(week_start).count(),
-        "customers_total": _customer_signups_query().count(),
+        "customers_today": row.today,
+        "customers_7d": row.week,
+        "customers_total": row.total,
     }
 
 
@@ -85,30 +96,38 @@ def get_recent_customer_signups(days: int = 7, limit: int = 5, offset: int = 0) 
 def get_delivery_request_submission_stats() -> dict:
     today_start = _today_start()
     week_start = today_start - timedelta(days=7)
-
-    base = DeliveryRequest.query
+    row = db.session.query(
+        func.count(
+            case((DeliveryRequest.status.in_(DELIVERY_REQUEST_OPEN_STATUSES), 1))
+        ).label("active"),
+        func.count(case((DeliveryRequest.requested_at >= today_start, 1))).label("today"),
+        func.count(case((DeliveryRequest.requested_at >= week_start, 1))).label("week"),
+        func.count(DeliveryRequest.id).label("total"),
+    ).one()
     return {
-        "delivery_requests_active": base.filter(
-            DeliveryRequest.status.in_(DELIVERY_REQUEST_OPEN_STATUSES)
-        ).count(),
-        "delivery_requests_today": base.filter(DeliveryRequest.requested_at >= today_start).count(),
-        "delivery_requests_7d": base.filter(DeliveryRequest.requested_at >= week_start).count(),
-        "delivery_requests_total": base.count(),
+        "delivery_requests_active": row.active,
+        "delivery_requests_today": row.today,
+        "delivery_requests_7d": row.week,
+        "delivery_requests_total": row.total,
     }
 
 
 def get_bank_transfer_proof_submission_stats() -> dict:
     today_start = _today_start()
     week_start = today_start - timedelta(days=7)
-
-    base = BankTransferProof.query
+    row = db.session.query(
+        func.count(
+            case((BankTransferProof.status.in_(BANK_TRANSFER_PROOF_OPEN_STATUSES), 1))
+        ).label("active"),
+        func.count(case((BankTransferProof.submitted_at >= today_start, 1))).label("today"),
+        func.count(case((BankTransferProof.submitted_at >= week_start, 1))).label("week"),
+        func.count(BankTransferProof.id).label("total"),
+    ).one()
     return {
-        "bank_transfer_proofs_active": base.filter(
-            BankTransferProof.status.in_(BANK_TRANSFER_PROOF_OPEN_STATUSES)
-        ).count(),
-        "bank_transfer_proofs_today": base.filter(BankTransferProof.submitted_at >= today_start).count(),
-        "bank_transfer_proofs_7d": base.filter(BankTransferProof.submitted_at >= week_start).count(),
-        "bank_transfer_proofs_total": base.count(),
+        "bank_transfer_proofs_active": row.active,
+        "bank_transfer_proofs_today": row.today,
+        "bank_transfer_proofs_7d": row.week,
+        "bank_transfer_proofs_total": row.total,
     }
 
 
@@ -117,61 +136,68 @@ def get_overview() -> dict:
     week_start = today_start - timedelta(days=7)
     month_start = today_start - timedelta(days=30)
 
-    packages_today = Package.query.filter(Package.received_at >= today_start).count()
-    packages_7d = Package.query.filter(Package.received_at >= week_start).count()
-    packages_30d = Package.query.filter(Package.received_at >= month_start).count()
-    packages_total = Package.query.count()
+    package_stats = db.session.query(
+        func.count(case((Package.received_at >= today_start, 1))).label("today"),
+        func.count(case((Package.received_at >= week_start, 1))).label("week"),
+        func.count(case((Package.received_at >= month_start, 1))).label("month"),
+        func.count(Package.id).label("total"),
+        func.count(case((Package.status == "in_transit", 1))).label("in_transit"),
+        func.count(case((Package.status == "ready_for_pickup", 1))).label("ready"),
+        func.count(case((Package.status == "delivered", 1))).label("delivered"),
+        func.coalesce(
+            func.sum(
+                case(
+                    (
+                        (Package.status == "ready_for_pickup")
+                        & (Package.billing_status == "ready"),
+                        Package.total_due_jmd,
+                    ),
+                    else_=0,
+                )
+            ),
+            0,
+        ).label("ready_due"),
+        func.coalesce(
+            func.sum(
+                case(
+                    (
+                        Package.received_at >= month_start,
+                        case(
+                            (
+                                Package.billing_status.in_(["ready", "paid"]),
+                                Package.total_due_jmd,
+                            ),
+                            else_=Package.estimated_freight_jmd,
+                        ),
+                    ),
+                    else_=0,
+                )
+            ),
+            0,
+        ).label("revenue"),
+    ).one()
     pending_pre_alerts = PreAlert.query.filter_by(status="pending").count()
-    in_transit = Package.query.filter_by(status="in_transit").count()
-    ready_for_pickup = Package.query.filter_by(status="ready_for_pickup").count()
-    delivered = Package.query.filter_by(status="delivered").count()
-    ready_for_pickup_due = (
-        db.session.query(func.coalesce(func.sum(Package.total_due_jmd), 0))
-        .filter(
-            Package.status == "ready_for_pickup",
-            Package.billing_status == "ready",
-        )
-        .scalar()
-    )
+    active_clerks = User.query.filter_by(role="clerk", is_active=True).count()
 
     customer_stats = get_customer_signup_stats()
     delivery_request_stats = get_delivery_request_submission_stats()
     bank_transfer_proof_stats = get_bank_transfer_proof_submission_stats()
 
-    revenue_30d = (
-        db.session.query(
-            func.coalesce(
-                func.sum(
-                    case(
-                        (
-                            Package.billing_status.in_(["ready", "paid"]),
-                            Package.total_due_jmd,
-                        ),
-                        else_=Package.estimated_freight_jmd,
-                    )
-                ),
-                0,
-            )
-        )
-        .filter(Package.received_at >= month_start)
-        .scalar()
-    )
-
     return {
-        "packages_today": packages_today,
-        "packages_7d": packages_7d,
-        "packages_30d": packages_30d,
-        "packages_total": packages_total,
+        "packages_today": package_stats.today,
+        "packages_7d": package_stats.week,
+        "packages_30d": package_stats.month,
+        "packages_total": package_stats.total,
         "pending_pre_alerts": pending_pre_alerts,
-        "in_transit": in_transit,
-        "ready_for_pickup_count": ready_for_pickup,
-        "ready_for_pickup_due_jmd": float(ready_for_pickup_due or 0),
-        "delivered_count": delivered,
+        "in_transit": package_stats.in_transit,
+        "ready_for_pickup_count": package_stats.ready,
+        "ready_for_pickup_due_jmd": float(package_stats.ready_due or 0),
+        "delivered_count": package_stats.delivered,
+        "active_clerks": active_clerks,
         **customer_stats,
         **delivery_request_stats,
         **bank_transfer_proof_stats,
-        "revenue_30d_jmd": float(revenue_30d or 0),
-        "revenue_30d_usd": float(revenue_30d or 0),
+        "revenue_30d_jmd": float(package_stats.revenue or 0),
     }
 
 
@@ -318,7 +344,11 @@ def get_packages_by_status() -> list[dict]:
 
 
 def get_weight_distribution() -> list[dict]:
-    packages = Package.query.filter(Package.billable_weight_lbs.isnot(None)).all()
+    weights = (
+        db.session.query(Package.billable_weight_lbs)
+        .filter(Package.billable_weight_lbs.isnot(None))
+        .all()
+    )
     buckets = [
         {"label": "1–5 lbs", "min": 1, "max": 5, "count": 0},
         {"label": "6–10 lbs", "min": 6, "max": 10, "count": 0},
@@ -326,8 +356,8 @@ def get_weight_distribution() -> list[dict]:
         {"label": "21–50 lbs", "min": 21, "max": 50, "count": 0},
         {"label": "51+ lbs", "min": 51, "max": 9999, "count": 0},
     ]
-    for pkg in packages:
-        w = pkg.billable_weight_lbs or 0
+    for (weight,) in weights:
+        w = weight or 0
         for bucket in buckets:
             if bucket["min"] <= w <= bucket["max"]:
                 bucket["count"] += 1

@@ -1110,6 +1110,7 @@ def list_packages():
     from_date = (request.args.get("from") or "").strip()
     to_date = (request.args.get("to") or "").strip()
     status = (request.args.get("status") or "").strip() or None
+    shipment_id = (request.args.get("shipment_id") or "").strip() or None
     limit = request.args.get("limit", 50, type=int)
     offset = request.args.get("offset", 0, type=int)
     limit = max(1, min(limit, 200))
@@ -1118,10 +1119,19 @@ def list_packages():
     if status and status not in UPDATABLE_STATUSES:
         return jsonify({"error": "Invalid status filter"}), 400
 
+    if shipment_id and shipment_id != "none":
+        import uuid as uuid_lib
+
+        try:
+            uuid_lib.UUID(shipment_id)
+        except ValueError:
+            return jsonify({"error": "Invalid shipment_id filter"}), 400
+
     packages, total = list_warehouse_packages(
         from_date=from_date or None,
         to_date=to_date or None,
         status=status,
+        shipment_id=shipment_id,
         limit=limit,
         offset=offset,
     )
@@ -1543,7 +1553,7 @@ def set_package_delivery_address(package_id: str):
 
 
 @staff_bp.route("/staff/shipments", methods=["GET"])
-@permission_required("status_transit")
+@permission_required("status_transit", "status_customs", "status_pickup", "billing", "receive")
 def list_shipments_route():
     from app.constants import SHIPMENT_STATUSES
     from app.services.shipment_service import list_shipments

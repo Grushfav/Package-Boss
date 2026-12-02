@@ -409,7 +409,8 @@ export interface AdminOverview {
   bank_transfer_proofs_active: number
   bank_transfer_proofs_today: number
   bank_transfer_proofs_total: number
-  revenue_30d_usd: number
+  active_clerks: number
+  revenue_30d_jmd: number
 }
 
 export interface CustomerSignupStats {

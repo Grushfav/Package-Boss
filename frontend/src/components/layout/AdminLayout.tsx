@@ -1,5 +1,14 @@
-import { BarChart3, ChevronLeft, FileText, Megaphone, UserCog, Warehouse } from 'lucide-react'
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import {
+  BarChart3,
+  FileText,
+  LayoutDashboard,
+  Megaphone,
+  Truck,
+  UserCog,
+  Users,
+  Warehouse,
+} from 'lucide-react'
+import { NavLink, Outlet } from 'react-router-dom'
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
   `flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
@@ -9,29 +18,32 @@ const navClass = ({ isActive }: { isActive: boolean }) =>
   }`
 
 export function AdminLayout() {
-  const { pathname } = useLocation()
-  const isHub = pathname === '/admin'
-
-  if (isHub) {
-    return <Outlet />
-  }
-
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col">
       <div className="border-b border-border px-4 py-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <Link
-            to="/admin"
-            className="inline-flex items-center gap-1 text-sm font-semibold text-muted transition-colors hover:text-foreground"
-          >
-            <ChevronLeft className="h-4 w-4" />
-            Home
-          </Link>
-          <span className="hidden h-4 w-px bg-border sm:block" aria-hidden />
-          <nav className="flex flex-wrap items-center gap-2">
+        <nav
+          className="flex gap-1 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          aria-label="Admin navigation"
+        >
+            <NavLink to="/admin" end className={navClass}>
+              <LayoutDashboard className="h-4 w-4" />
+              Overview
+            </NavLink>
             <NavLink to="/admin/operations" className={navClass}>
               <BarChart3 className="h-4 w-4" />
               Metrics
+            </NavLink>
+            <NavLink to="/warehouse" end className={navClass}>
+              <Warehouse className="h-4 w-4" />
+              Warehouse
+            </NavLink>
+            <NavLink to="/warehouse/customers" className={navClass}>
+              <Users className="h-4 w-4" />
+              Directory
+            </NavLink>
+            <NavLink to="/warehouse/requests" className={navClass}>
+              <Truck className="h-4 w-4" />
+              Local delivery
             </NavLink>
             <NavLink to="/admin/invoices" className={navClass}>
               <FileText className="h-4 w-4" />
@@ -45,12 +57,7 @@ export function AdminLayout() {
               <Megaphone className="h-4 w-4" />
               Announcements
             </NavLink>
-            <NavLink to="/warehouse" className={navClass}>
-              <Warehouse className="h-4 w-4" />
-              Warehouse floor
-            </NavLink>
-          </nav>
-        </div>
+        </nav>
       </div>
       <Outlet />
     </div>

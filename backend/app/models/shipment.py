@@ -39,7 +39,12 @@ class Shipment(db.Model):
         return round(total, 2)
 
     def to_dict(self, *, include_packages: bool = False) -> dict:
-        from app.constants import SHIPMENT_STATUS_LABELS
+        from app.constants import SHIPMENT_STATUS_LABELS, WORKFLOW_STATUSES
+
+        by_status = {status: 0 for status in WORKFLOW_STATUSES}
+        for package in self.packages:
+            if package.status in by_status:
+                by_status[package.status] += 1
 
         data = {
             "id": str(self.id),
@@ -52,6 +57,7 @@ class Shipment(db.Model):
             "created_by_name": self.created_by.full_name if self.created_by else None,
             "departed_at": utc_isoformat(self.departed_at),
             "package_count": self.package_count(),
+            "status_counts": by_status,
             "total_weight_lbs": self.total_weight_lbs(),
             "created_at": utc_isoformat(self.created_at),
             "updated_at": utc_isoformat(self.updated_at),
