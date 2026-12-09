@@ -159,7 +159,7 @@ PICKUP_ID_TYPE_LABELS = {
     "voter_id": "Voter ID",
 }
 
-INVOICE_UPLOAD_EXCLUDED_STATUSES = frozenset({"received", "ready_for_pickup", "delivered"})
+INVOICE_UPLOAD_EXCLUDED_STATUSES = frozenset({"ready_for_pickup", "delivered"})
 
 INVOICE_STATUSES = ["not_required", "pending", "requested", "received"]
 INVOICE_STATUS_LABELS = {

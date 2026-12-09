@@ -46,16 +46,18 @@ export function formatPackageWeight(pkg: Package): string {
 }
 
 export function packageNeedsInvoiceUpload(pkg: Package): boolean {
-  if (pkg.status === 'received' || pkg.status === 'ready_for_pickup' || pkg.status === 'delivered') {
+  if (pkg.status === 'ready_for_pickup' || pkg.status === 'delivered') {
     return false
   }
   return pkg.invoice_status === 'requested'
 }
 
 export function packageCanUploadInvoice(pkg: Package): boolean {
-  if (pkg.status === 'received' || pkg.status === 'ready_for_pickup' || pkg.status === 'delivered') {
+  if (pkg.status === 'ready_for_pickup' || pkg.status === 'delivered') {
     return false
   }
+  if (pkg.invoice_url) return false
+  if (pkg.status === 'received') return true
   return pkg.invoice_status === 'pending' || pkg.invoice_status === 'requested'
 }
 

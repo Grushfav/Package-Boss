@@ -1,5 +1,6 @@
+import { Calendar, Package as PackageIcon, Plane, Shield, Truck } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { cancelDeliveryRequest } from '../../api/deliveryRequests'
 import { getErrorMessage } from '../../api/client'
 import { fetchMyPackagePage } from '../../api/packages'
@@ -16,7 +17,6 @@ import { isCustomerBillVisible } from '../../lib/packageStatuses'
 import { PICKUP_HOURS_SHORT, PICKUP_LOCATION_LABEL, pendingFulfillmentBadge } from '../../lib/pickupLocation'
 import { RequestDeliveryModal } from './RequestDeliveryModal'
 import { ShippingHelpButton } from './ShippingHelpButton'
-import { StatusBadge } from '../warehouse/StatusBadge'
 import { Button } from '../ui/Button'
 import { LoadErrorBanner } from '../ui/LoadErrorBanner'
 import type { Package } from '../../types'
@@ -34,51 +34,45 @@ function packageTotalDisplay(pkg: Package): string | null {
   return formatPackageCost(pkg, { customer: true }) ?? formatJmd(pkg.total_due_jmd)
 }
 
-function PackageBillingBreakdown({ pkg }: { pkg: Package }) {
-  if (!isCustomerBillVisible(pkg.status)) {
-    return <p className="text-xs text-muted">Bill pending release</p>
-  }
+type PackageFilter = 'all' | 'received' | 'customs' | 'in_transit' | 'ready'
 
-  if (pkg.billing_status !== 'ready' && pkg.billing_status !== 'paid') {
-    return <p className="text-xs text-muted">Bill pending</p>
-  }
+function cardMeta(pkg: Package) {
+  const parts: string[] = []
+  if (pkg.carrier_tracking) parts.push(pkg.carrier_tracking)
+  if (pkg.item_description) parts.push(pkg.item_description)
+  const shipper = pkg.shipper_label || pkg.shipper
+  if (shipper) parts.push(shipper)
+  const weight = formatPackageWeight(pkg)
+  if (weight !== '—') parts.push(weight)
+  return parts
+}
 
-  const rows: Array<{ label: string; value: number | null | undefined }> = [
-    { label: 'Freight', value: pkg.estimated_freight_jmd },
-    { label: 'Duties', value: pkg.duties_jmd },
-    { label: 'Handling', value: pkg.handling_jmd },
-    { label: 'Other fees', value: pkg.other_fees_jmd },
-  ]
-
-  const visibleRows = rows.filter((row) => row.value != null && row.value > 0)
-  if (visibleRows.length === 0) return null
-
-  return (
-    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs">
-      {visibleRows.map((row) => (
-        <p key={row.label} className="min-w-0">
-          <span className="text-muted">{row.label}</span>{' '}
-          <span className="font-semibold text-foreground">{formatJmd(row.value)}</span>
-        </p>
-      ))}
-    </div>
-  )
+function statusPill(status: string) {
+  if (status === 'ready_for_pickup') return 'bg-boss-gold/20 text-boss-gold'
+  if (status === 'in_transit') return 'bg-sky-500/15 text-sky-300'
+  if (status === 'delivered') return 'bg-emerald-500/15 text-emerald-400'
+  if (status === 'customs') return 'bg-amber-500/15 text-amber-300'
+  return 'bg-white/10 text-white/80'
 }
 
 function PackageCard({
   pkg,
+  position,
   showSelection,
   selected,
   canSelect,
   onToggle,
+  onSchedule,
   onCancelDelivery,
   cancellingId,
 }: {
   pkg: Package
+  position: number
   showSelection: boolean
   selected: boolean
   canSelect: boolean
   onToggle: (id: string) => void
+  onSchedule: (pkg: Package) => void
   onCancelDelivery: (requestId: string) => void
   cancellingId: string | null
 }) {
@@ -121,84 +115,87 @@ function PackageCard({
     </>
   )
 
+  const billVisible = isCustomerBillVisible(pkg.status)
+  const canSchedule = packageEligibleForDeliveryRequest(pkg)
+
   return (
-    <article className="rounded-lg border border-border bg-card px-3 py-2.5 shadow-sm">
-      <div className="flex items-start gap-2">
-        {showSelection && (
-          <div className="pt-1">
-            {canSelect ? (
-              <input
-                type="checkbox"
-                checked={selected}
-                onChange={() => onToggle(pkg.id)}
-                aria-label={`Select ${pkg.tracking_number}`}
-                className="rounded border-border"
-              />
-            ) : (
-              <span className="inline-block w-4" />
-            )}
-          </div>
+    <article className="rounded-xl border border-boss-gold/35 bg-card px-3 py-2">
+      <div className="flex items-center gap-3">
+        <span
+          className="w-6 shrink-0 text-center text-sm font-black tabular-nums text-boss-gold"
+          aria-label={`Package ${position}`}
+        >
+          {position}
+        </span>
+        {showSelection && canSelect && (
+          <input
+            type="checkbox"
+            checked={selected}
+            onChange={() => onToggle(pkg.id)}
+            aria-label={`Select ${pkg.tracking_number}`}
+            className="rounded border-border"
+          />
         )}
-
-        <div className="min-w-0 flex-1 space-y-1.5">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <p className="font-mono text-sm font-bold text-boss-gold">{pkg.tracking_number}</p>
-                <p className="truncate font-mono text-[11px] text-muted">
-                  {pkg.carrier_tracking || '—'}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs">
-                <p className="min-w-0 max-w-full sm:max-w-[14rem]">
-                  <span className="text-muted">Item </span>
-                  <span className="font-medium text-foreground">
-                    {pkg.item_description ? (
-                      <span className="line-clamp-1">{pkg.item_description}</span>
-                    ) : (
-                      '—'
-                    )}
-                  </span>
-                </p>
-                <p className="shrink-0">
-                  <span className="text-muted">Shipper </span>
-                  <span className="font-medium text-foreground">
-                    {pkg.shipper_label || pkg.shipper || '—'}
-                  </span>
-                </p>
-                <PackageBillingBreakdown pkg={pkg} />
-              </div>
-            </div>
-            <div className="flex shrink-0 flex-col items-end gap-1 text-right">
-              <StatusBadge status={pkg.status} label={pkg.status_label} />
-              {pkg.pending_delivery_request && (
-                <span
-                  className={`inline-block w-fit rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
-                    pkg.pending_delivery_request.status === 'in_progress'
-                      ? 'bg-violet-500/15 text-violet-700 dark:text-violet-300'
-                      : 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
-                  }`}
-                >
-                  {pendingFulfillmentBadge(pkg.pending_delivery_request)}
-                </span>
-              )}
-              <p className="pt-0.5 text-sm font-bold tabular-nums tracking-tight text-foreground">
-                {formatPackageWeight(pkg)}
-              </p>
-              {totalDue && (
-                <p className="text-sm font-black tabular-nums tracking-tight text-boss-gold">
-                  {totalDue}
-                  {pkg.billing_status === 'paid' && (
-                    <span className="ml-1 text-[10px] font-semibold text-boss-green">Paid</span>
-                  )}
-                </p>
-              )}
-            </div>
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-black">
+        <img src="/Packebox.png" alt="" className="h-9 w-9 object-contain" />
+      </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <p className="truncate font-mono text-sm font-black tracking-tight">{pkg.tracking_number}</p>
+            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${statusPill(pkg.status)}`}>
+              {pkg.status_label}
+            </span>
           </div>
-
-          <div className="flex flex-wrap gap-1.5">{actions}</div>
+          <p className="mt-0.5 truncate text-xs text-muted">
+            {cardMeta(pkg).map((part, index) => (
+              <span key={`${part}-${index}`}>
+                {index > 0 ? ' · ' : ''}
+                <span className={part === pkg.carrier_tracking ? 'font-mono text-foreground' : undefined}>
+                  {part}
+                </span>
+              </span>
+            ))}
+          </p>
+        </div>
+        {totalDue && (
+          <p className="ml-auto shrink-0 text-sm font-black text-boss-gold">
+            {totalDue}
+            {pkg.billing_status === 'paid' && (
+              <span className="ml-1 text-[10px] font-semibold text-boss-green">Paid</span>
+            )}
+          </p>
+        )}
+        <div className="flex shrink-0 flex-col items-stretch gap-1.5">
+          {billVisible && (
+            <Link
+              to={`/dashboard/packages/${pkg.id}/bill`}
+              className="rounded-full bg-boss-gold px-3 py-1.5 text-center text-xs font-bold text-black"
+            >
+              View details
+            </Link>
+          )}
+          {canSchedule && (
+            <button
+              type="button"
+              onClick={() => onSchedule(pkg)}
+              className="inline-flex items-center justify-center gap-1.5 rounded-full border border-border bg-foreground/5 px-3 py-1.5 text-xs font-semibold"
+            >
+              <Calendar className="h-3.5 w-3.5" />
+              Schedule pickup
+            </button>
+          )}
         </div>
       </div>
+      {(pkg.pending_delivery_request || packageCanUploadInvoice(pkg) || pkg.invoice_url) && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2">
+          {pkg.pending_delivery_request && (
+            <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase text-sky-300">
+              {pendingFulfillmentBadge(pkg.pending_delivery_request)}
+            </span>
+          )}
+          {actions}
+        </div>
+      )}
     </article>
   )
 }
@@ -262,6 +259,7 @@ type PackageCardsProps = {
   selectedIds: string[]
   onTogglePackage: (pkg: Package) => void
   onToggleAllEligible: () => void
+  onSchedule: (pkg: Package) => void
   onCancelDelivery: (requestId: string) => void
   cancellingId: string | null
 }
@@ -277,6 +275,7 @@ function PackageCards({
   selectedIds,
   onTogglePackage,
   onToggleAllEligible,
+  onSchedule,
   onCancelDelivery,
   cancellingId,
 }: PackageCardsProps) {
@@ -299,14 +298,16 @@ function PackageCards({
         </label>
       )}
       <div className="space-y-2">
-        {packages.map((pkg) => (
+        {packages.map((pkg, index) => (
           <PackageCard
             key={pkg.id}
             pkg={pkg}
+            position={(page - 1) * pageSize + index + 1}
             showSelection={showSelection}
             selected={selectedIds.includes(pkg.id)}
             canSelect={showSelection && packageEligibleForDeliveryRequest(pkg)}
             onToggle={() => onTogglePackage(pkg)}
+            onSchedule={onSchedule}
             onCancelDelivery={onCancelDelivery}
             cancellingId={cancellingId}
           />
@@ -326,6 +327,8 @@ function PackageCards({
 
 export function PackagesHistoryPanel() {
   const { dashboardStats, packagesRevision, refreshPackages } = useCustomerData()
+  const [searchParams] = useSearchParams()
+  const query = (searchParams.get('q') ?? '').trim().toLowerCase()
   const [selectedPackages, setSelectedPackages] = useState<Map<string, Package>>(new Map())
   const [showRequestModal, setShowRequestModal] = useState(false)
   const [cancellingId, setCancellingId] = useState<string | null>(null)
@@ -342,6 +345,8 @@ export function PackagesHistoryPanel() {
   const [completedLoading, setCompletedLoading] = useState(true)
   const [activeError, setActiveError] = useState('')
   const [completedError, setCompletedError] = useState('')
+  const [filter, setFilter] = useState<PackageFilter>('all')
+  const [sort, setSort] = useState<'latest' | 'oldest'>('latest')
 
   const selectedIds = [...selectedPackages.keys()]
   const selectedList = [...selectedPackages.values()]
@@ -475,10 +480,55 @@ export function PackagesHistoryPanel() {
     })
   }
 
+  function schedulePickup(pkg: Package) {
+    if (!packageEligibleForDeliveryRequest(pkg)) return
+    setSelectedPackages(new Map([[pkg.id, pkg]]))
+    setShowRequestModal(true)
+  }
+
+  function matchesQuery(pkg: Package) {
+    if (!query) return true
+    return [pkg.tracking_number, pkg.carrier_tracking, pkg.item_description, pkg.status_label]
+      .filter(Boolean)
+      .some((value) => String(value).toLowerCase().includes(query))
+  }
+
+  function matchesFilter(pkg: Package) {
+    if (!matchesQuery(pkg)) return false
+    if (filter === 'received') return pkg.status === 'received'
+    if (filter === 'customs') return pkg.status === 'customs'
+    if (filter === 'in_transit') return pkg.status === 'in_transit'
+    if (filter === 'ready') return pkg.status === 'ready_for_pickup'
+    return true
+  }
+
+  function sortPackages(list: Package[]) {
+    return [...list].sort((a, b) => {
+      const at = new Date(a.received_at ?? a.created_at).getTime()
+      const bt = new Date(b.received_at ?? b.created_at).getTime()
+      return sort === 'latest' ? bt - at : at - bt
+    })
+  }
+
+  const visibleActive = sortPackages(activePackages.filter(matchesFilter))
+  const visibleCompleted = sortPackages(completedPackages.filter(matchesFilter))
+  const filterChips: { id: Exclude<PackageFilter, 'all'>; label: string; count: number; icon: typeof PackageIcon }[] = [
+    { id: 'received', label: 'Received', count: dashboardStats?.receivedFortLauderdale ?? 0, icon: PackageIcon },
+    { id: 'customs', label: 'Customs', count: dashboardStats?.customs ?? 0, icon: Shield },
+    { id: 'in_transit', label: 'In Transit', count: dashboardStats?.inTransit ?? 0, icon: Plane },
+    { id: 'ready', label: 'Ready for delivery', count: dashboardStats?.readyPickupDelivery ?? 0, icon: Truck },
+  ]
+  const selectedChip = filter === 'all' ? null : filterChips.find((chip) => chip.id === filter)
+  const activeGlanceCount = selectedChip ? selectedChip.count : activeTotal
+  const activeGlanceLabel = selectedChip ? selectedChip.label : 'Active'
+  const activePackageTotalJmd =
+    filter === 'all' || filter === 'ready' ? (dashboardStats?.totalDueJmd ?? 0) : 0
+
   const cardProps = {
     selectedIds,
     onTogglePackage: togglePackage,
     onToggleAllEligible: toggleAllEligibleOnActivePage,
+    onSchedule: schedulePickup,
     onCancelDelivery: handleCancelDelivery,
     cancellingId,
   }
@@ -486,8 +536,51 @@ export function PackagesHistoryPanel() {
   return (
     <div>
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-bold uppercase tracking-wide">Packages</h2>
+        <div>
+          <h2 className="text-lg font-bold uppercase tracking-wide">Packages</h2>
+          {query && (
+            <p className="mt-1 text-xs text-muted">
+              Matches for “{searchParams.get('q')}” on the loaded pages.
+            </p>
+          )}
+        </div>
         {hasPackages && <ShippingHelpButton />}
+      </div>
+
+      <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-wrap gap-2">
+          {filterChips.map((chip) => {
+            const Icon = chip.icon
+            const active = filter === chip.id
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => setFilter((current) => (current === chip.id ? 'all' : chip.id))}
+                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-semibold ${
+                  active
+                    ? 'border-boss-gold bg-boss-gold text-black'
+                    : 'border-boss-gold/35 bg-card text-foreground hover:bg-foreground/5'
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                {chip.label}
+                <span className={active ? 'text-black/70' : 'text-boss-gold'}>({chip.count})</span>
+              </button>
+            )
+          })}
+        </div>
+        <label className="flex items-center gap-2 text-sm text-muted">
+          Sort by:
+          <select
+            value={sort}
+            onChange={(event) => setSort(event.target.value as 'latest' | 'oldest')}
+            className="rounded-full border border-border bg-card px-3 py-1.5 text-sm font-semibold text-foreground"
+          >
+            <option value="latest">Latest First</option>
+            <option value="oldest">Oldest First</option>
+          </select>
+        </label>
       </div>
 
       {readyForPickupCount > 0 && (
@@ -547,20 +640,38 @@ export function PackagesHistoryPanel() {
       ) : (
         <div className="mt-6 space-y-8">
           <section>
-            <h3 className="text-sm font-bold uppercase tracking-wide text-foreground">Active</h3>
-            <p className="mt-1 text-xs text-muted">
-              Packages still moving through our warehouse and delivery process.
-            </p>
+            <div className="flex items-center justify-between gap-4 rounded-xl border border-boss-gold/35 bg-card px-4 py-3">
+              <div>
+                <h3 className="text-sm font-bold uppercase tracking-wide text-foreground">{activeGlanceLabel}</h3>
+                <p className="mt-1 text-xs text-muted">
+                  {filter === 'all'
+                    ? 'Packages still moving through our warehouse and delivery process.'
+                    : 'Packages in this status.'}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-end gap-5">
+                <p className="text-right leading-none" aria-label={`Package total ${formatJmd(activePackageTotalJmd)}`}>
+                  <span className="block text-xl font-black tabular-nums text-boss-gold">
+                    {formatJmd(activePackageTotalJmd)}
+                  </span>
+                  <span className="mt-1 block text-[10px] font-semibold uppercase tracking-wide text-muted">
+                    total
+                  </span>
+                </p>
+                <p className="text-right leading-none" aria-label={`${activeGlanceCount} ${activeGlanceLabel} packages`}>
+                  <span className="block text-3xl font-black tabular-nums text-boss-gold">{activeGlanceCount}</span>
+                  <span className="mt-1 block text-[10px] font-semibold uppercase tracking-wide text-muted">
+                    packages
+                  </span>
+                </p>
+              </div>
+            </div>
             {activeLoading && activePackages.length === 0 ? (
               <p className="mt-4 text-sm text-muted">Loading active packages...</p>
-            ) : activeTotal === 0 && !activeError ? (
-              <p className="mt-4 rounded-xl border border-border bg-card p-6 text-sm text-muted">
-                No active packages right now.
-              </p>
-            ) : activePackages.length > 0 ? (
+            ) : visibleActive.length > 0 ? (
               <div className="mt-4">
                 <PackageCards
-                  packages={activePackages}
+                  packages={visibleActive}
                   page={activePage}
                   pageSize={ACTIVE_PAGE_SIZE}
                   totalItems={activeTotal}
@@ -570,19 +681,37 @@ export function PackagesHistoryPanel() {
                   {...cardProps}
                 />
               </div>
+            ) : activeTotal === 0 && !activeError && filter === 'all' ? (
+              <p className="mt-4 rounded-xl border border-border bg-card p-6 text-sm text-muted">
+                No active packages right now.
+              </p>
+            ) : filter !== 'all' && !activeLoading ? (
+              <p className="mt-4 rounded-xl border border-border bg-card p-6 text-sm text-muted">
+                No packages in this filter on the current page.
+              </p>
             ) : null}
           </section>
 
-          {(completedLoading || completedTotal > 0 || completedError) && (
+          {filter === 'all' && (completedLoading || completedTotal > 0 || completedError) && (
             <section>
-              <h3 className="text-sm font-bold uppercase tracking-wide text-foreground">Completed</h3>
-              <p className="mt-1 text-xs text-muted">Delivered packages.</p>
+              <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card px-4 py-3">
+                <div>
+                  <h3 className="text-sm font-bold uppercase tracking-wide text-foreground">Completed</h3>
+                  <p className="mt-1 text-xs text-muted">Delivered packages.</p>
+                </div>
+                <p className="text-right leading-none" aria-label={`${completedTotal} completed packages`}>
+                  <span className="block text-3xl font-black tabular-nums text-foreground">{completedTotal}</span>
+                  <span className="mt-1 block text-[10px] font-semibold uppercase tracking-wide text-muted">
+                    packages
+                  </span>
+                </p>
+              </div>
               {completedLoading && completedPackages.length === 0 ? (
                 <p className="mt-4 text-sm text-muted">Loading completed packages...</p>
-              ) : completedPackages.length > 0 ? (
+              ) : visibleCompleted.length > 0 ? (
                 <div className="mt-4">
                   <PackageCards
-                    packages={completedPackages}
+                    packages={visibleCompleted}
                     page={completedPage}
                     pageSize={COMPLETED_PAGE_SIZE}
                     totalItems={completedTotal}

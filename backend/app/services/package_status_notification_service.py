@@ -89,6 +89,17 @@ def notify_customers_of_status_batch(
             _notify_package_status_email(packages[0], status, note)
         else:
             _notify_package_status_batch_email(customer, packages, status, note)
+        try:
+            from app.services.customer_commerce_service import record_package_status_notifications
+
+            record_package_status_notifications(customer, packages, status)
+        except Exception as exc:
+            db.session.rollback()
+            current_app.logger.warning(
+                "In-app package notification failed for customer %s: %s",
+                customer_id,
+                exc,
+            )
 
 
 def _notify_package_status_batch_email(
