@@ -12,8 +12,10 @@ import { useAuth } from '../../context/AuthContext'
 import { useCustomerData } from '../../context/CustomerDataContext'
 import type { Package } from '../../types'
 import {
-  BANK_TRANSFER_DETAILS,
+  BANK_TRANSFER_ACCOUNTS,
+  BANK_TRANSFER_REFERENCE_NOTE,
   SENDER_BANKS,
+  type BankAccountDetails,
   type SenderBank,
 } from '../../content/bankTransfer'
 import { MULTI_PACKAGE_HANDLING_NOTE } from '../../lib/checkoutHandling'
@@ -354,11 +356,11 @@ function BankTransferProofUpload() {
 
 export function BankTransferDetailsContent() {
   const { user } = useAuth()
+  const [selectedAccount, setSelectedAccount] = useState<BankAccountDetails>(BANK_TRANSFER_ACCOUNTS[0])
   const [copied, setCopied] = useState(false)
-  const b = BANK_TRANSFER_DETAILS
 
   async function copyAccountNumber() {
-    await navigator.clipboard.writeText(b.accountNumber)
+    await navigator.clipboard.writeText(selectedAccount.accountNumber)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
@@ -366,20 +368,60 @@ export function BankTransferDetailsContent() {
   return (
     <>
       <p className="text-sm text-muted">
-        Pay freight and duties by bank transfer in Jamaican dollars. {b.referenceNote}
+        Pay freight and duties by bank transfer in Jamaican dollars. {BANK_TRANSFER_REFERENCE_NOTE}
       </p>
 
-      <div className="mt-6 rounded-lg border-[3px] border-dashed border-boss-gold/55 bg-background p-6 shadow-sm shadow-boss-gold/30">
+      <div
+        role="tablist"
+        aria-label="Package Boss bank accounts"
+        className="mt-6 grid grid-cols-2 gap-2"
+      >
+        {BANK_TRANSFER_ACCOUNTS.map((account) => {
+          const active = account.id === selectedAccount.id
+          return (
+            <button
+              key={account.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                setSelectedAccount(account)
+                setCopied(false)
+              }}
+              className={`rounded-xl border px-3 py-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-boss-gold ${
+                active
+                  ? 'border-boss-gold/60 bg-boss-gold/15 text-foreground shadow-sm shadow-boss-gold/20'
+                  : 'border-border bg-background/50 text-muted hover:border-boss-gold/30 hover:text-foreground'
+              }`}
+            >
+              <span className="block text-sm font-bold">{account.bankName === 'National Commercial Bank' ? 'NCB' : account.bankName}</span>
+              <span className="mt-0.5 block text-[11px] text-muted">
+                {account.accountType} · {account.currency}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+
+      <div
+        role="tabpanel"
+        aria-label={`${selectedAccount.bankName} details`}
+        className="mt-4 rounded-lg border-[3px] border-dashed border-boss-gold/55 bg-background p-6 shadow-sm shadow-boss-gold/30"
+      >
         <dl className="grid grid-cols-1 gap-y-3 sm:grid-cols-[minmax(9rem,auto)_minmax(0,1fr)] sm:items-baseline sm:gap-x-6 sm:gap-y-3.5">
-          <DetailRow label="Account name" value={b.accountName} />
-          <DetailRow label="Bank" value={b.bankName} />
-          <DetailRow label="Branch" value={b.branch} />
-          <DetailRow label="Branch code" value={b.branchCode} />
-          <DetailRow label="Transit code" value={b.transitCode} />
-          <DetailRow label="SWIFT code" value={b.swiftCode} />
-          <DetailRow label="Account number" value={b.accountNumber} />
-          <DetailRow label="Account type" value={b.accountType} />
-          <DetailRow label="Currency" value={b.currency} />
+          <DetailRow label="Account name" value={selectedAccount.accountName} />
+          <DetailRow label="Bank" value={selectedAccount.bankName} />
+          <DetailRow label="Branch" value={selectedAccount.branch} />
+          {selectedAccount.branchCode && (
+            <DetailRow label="Branch code" value={selectedAccount.branchCode} />
+          )}
+          <DetailRow label="Transit code" value={selectedAccount.transitCode} />
+          {selectedAccount.swiftCode && (
+            <DetailRow label="SWIFT code" value={selectedAccount.swiftCode} />
+          )}
+          <DetailRow label="Account number" value={selectedAccount.accountNumber} />
+          <DetailRow label="Account type" value={selectedAccount.accountType} />
+          <DetailRow label="Currency" value={selectedAccount.currency} />
         </dl>
         {user?.shipping_id && (
           <p className="mt-4 border-t border-border pt-4 text-sm text-muted">
@@ -389,8 +431,8 @@ export function BankTransferDetailsContent() {
         )}
       </div>
 
-      <Button onClick={copyAccountNumber} className="mt-6">
-        {copied ? 'Copied!' : 'Copy account number'}
+      <Button onClick={() => void copyAccountNumber()} className="mt-6">
+        {copied ? 'Copied!' : `Copy ${selectedAccount.bankName === 'National Commercial Bank' ? 'NCB' : selectedAccount.bankName} account number`}
       </Button>
 
       <BankTransferProofUpload />

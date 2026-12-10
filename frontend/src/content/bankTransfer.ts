@@ -1,15 +1,47 @@
+export interface BankAccountDetails {
+  id: string
+  accountName: string
+  bankName: string
+  branch: string
+  branchCode?: string
+  transitCode: string
+  swiftCode?: string
+  accountNumber: string
+  accountType: string
+  currency: string
+}
+
+export const BANK_TRANSFER_REFERENCE_NOTE =
+  'Include your BOSS ID and invoice number in the transfer reference so we can match your payment.'
+
+export const BANK_TRANSFER_ACCOUNTS: BankAccountDetails[] = [
+  {
+    id: 'ncb',
+    accountName: 'Package Boss Shipping & Logistics',
+    bankName: 'National Commercial Bank',
+    branch: 'Constant Spring',
+    branchCode: '00033',
+    transitCode: '077',
+    swiftCode: 'JNCBJMKX',
+    accountNumber: '331825271',
+    accountType: 'Current',
+    currency: 'JMD',
+  },
+  {
+    id: 'scotiabank',
+    accountName: 'Package Boss Shipping & Logistics',
+    bankName: 'Scotiabank',
+    branch: 'Constant Spring Financial Center',
+    transitCode: '21725',
+    accountNumber: '86584',
+    accountType: 'Savings',
+    currency: 'JMD',
+  },
+]
+
 export const BANK_TRANSFER_DETAILS = {
-  accountName: 'Package Boss Shipping & Logistics',
-  bankName: 'National Commercial Bank',
-  branch: 'Constant Spring',
-  branchCode: '00033',
-  transitCode: '077',
-  swiftCode: 'JNCBJMKX',
-  accountNumber: '331825271',
-  accountType: 'Current',
-  currency: 'JMD',
-  referenceNote:
-    'Include your BOSS ID and invoice number in the transfer reference so we can match your payment.',
+  ...BANK_TRANSFER_ACCOUNTS[0],
+  referenceNote: BANK_TRANSFER_REFERENCE_NOTE,
 }
 
 export const SENDER_BANKS = [
@@ -31,20 +63,22 @@ export function senderBankLabel(value?: string | null): string | undefined {
 }
 
 export function formatBankTransferDetails(shippingId?: string | null): string {
-  const b = BANK_TRANSFER_DETAILS
-  const lines = [
-    `Account name: ${b.accountName}`,
-    `Bank: ${b.bankName}`,
-    `Branch: ${b.branch}`,
-    `Branch code: ${b.branchCode}`,
-    `Transit code: ${b.transitCode}`,
-    `SWIFT: ${b.swiftCode}`,
-    `Account number: ${b.accountNumber}`,
-    `Account type: ${b.accountType}`,
-    `Currency: ${b.currency}`,
-    '',
-    b.referenceNote,
-  ]
+  const lines = BANK_TRANSFER_ACCOUNTS.flatMap((account, index) => {
+    const block = [
+      index > 0 ? '' : null,
+      `Account name: ${account.accountName}`,
+      `Bank: ${account.bankName}`,
+      `Branch: ${account.branch}`,
+      account.branchCode ? `Branch code: ${account.branchCode}` : null,
+      `Transit code: ${account.transitCode}`,
+      account.swiftCode ? `SWIFT: ${account.swiftCode}` : null,
+      `Account number: ${account.accountNumber}`,
+      `Account type: ${account.accountType}`,
+      `Currency: ${account.currency}`,
+    ]
+    return block.filter((line): line is string => line != null)
+  })
+  lines.push('', BANK_TRANSFER_REFERENCE_NOTE)
   if (shippingId) {
     lines.push('', `Your BOSS ID: ${shippingId}`)
   }
