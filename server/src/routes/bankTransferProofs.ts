@@ -19,7 +19,7 @@ bankTransferProofsRouter.get('/me/bank-transfer-proofs', jwtRequired, requireAut
 
 bankTransferProofsRouter.post('/me/bank-transfer-proofs/presign', jwtRequired, requireAuth, async (req: AuthRequest, res) => {
   try {
-    assertUploadPresignAllowed(req.user!.id)
+    await assertUploadPresignAllowed(req.user!.id)
   } catch (exc) {
     if (exc instanceof RateLimitExceeded) return res.status(429).json({ error: exc.message })
     throw exc

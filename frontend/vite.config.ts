@@ -76,6 +76,10 @@ export default defineConfig({
             handler: 'NetworkOnly',
           },
           {
+            urlPattern: /^\/api\/(?:me|staff|admin|warehouse)(?:\/|$)/i,
+            handler: 'NetworkOnly',
+          },
+          {
             urlPattern: /^\/api\/.*/i,
             handler: 'NetworkFirst',
             options: {
@@ -91,8 +95,8 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        // Local: Flask on :5000 (Express was :5001)
-        target: 'http://127.0.0.1:5000',
+        // wrangler dev serves the Worker on 8787. Node Express remains available on 5001.
+        target: 'http://127.0.0.1:8787',
         changeOrigin: true,
       },
     },

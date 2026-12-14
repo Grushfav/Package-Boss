@@ -1,8 +1,10 @@
-import { existsSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { eq } from 'drizzle-orm'
+import type { Request } from 'express'
 import { Router } from 'express'
-import multer from 'multer'
 import { ALLOWED_IMAGE_TYPES, MAX_INVOICE_SIZE_BYTES } from '../constants.js'
+
+const require = createRequire(import.meta.url)
 import { db } from '../db/index.js'
 import { users } from '../db/schema/index.js'
 import { jwtRequired, requireAuth, warehouseRequired, type AuthRequest } from '../middleware/auth.js'
@@ -25,7 +27,50 @@ import { RateLimitExceeded, assertUploadPresignAllowed } from '../services/rateL
 
 export const uploadsRouter = Router()
 
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_INVOICE_SIZE_BYTES } })
+interface ParsedUpload {
+  fields: Record<string, string>
+  file?: { buffer: Buffer; mimeType: string }
+}
+
+function parseMultipartUpload(req: Request): Promise<ParsedUpload> {
+  return new Promise((resolve, reject) => {
+    const Busboy = require('busboy') as new (opts: { headers: Request['headers']; limits: { fileSize: number } }) => NodeJS.EventEmitter & {
+      on(event: 'field', listener: (name: string, value: string) => void): void
+      on(event: 'file', listener: (name: string, stream: NodeJS.ReadableStream & { truncated?: boolean }, info: { mimeType: string }) => void): void
+      on(event: 'finish', listener: () => void): void
+      on(event: 'error', listener: (err: unknown) => void): void
+    }
+    const parser = new Busboy({
+      headers: req.headers,
+      limits: { fileSize: MAX_INVOICE_SIZE_BYTES },
+    })
+    const fields: Record<string, string> = {}
+    let file: ParsedUpload['file']
+    let tooLarge = false
+    parser.on('field', (name, value) => {
+      fields[name] = value
+    })
+    parser.on('file', (_name, stream, info) => {
+      const chunks: Buffer[] = []
+      stream.on('data', (chunk: Buffer) => chunks.push(chunk))
+      stream.on('limit', () => {
+        tooLarge = true
+      })
+      stream.on('end', () => {
+        file = { buffer: Buffer.concat(chunks), mimeType: info.mimeType }
+      })
+    })
+    parser.on('error', reject)
+    parser.on('finish', () => {
+      if (tooLarge) {
+        reject(Object.assign(new Error('File exceeds maximum allowed size'), { status: 400 }))
+        return
+      }
+      resolve({ fields, file })
+    })
+    req.pipe(parser as unknown as NodeJS.WritableStream)
+  })
+}
 
 const ALLOWED_UPLOAD_HOST_SUFFIXES = ['.backblazeb2.com']
 
@@ -47,7 +92,7 @@ function presignError(res: import('express').Response, exc: unknown, status = 50
 
 uploadsRouter.post('/upload-url', jwtRequired, requireAuth, async (req: AuthRequest, res) => {
   try {
-    assertUploadPresignAllowed(req.user!.id)
+    await assertUploadPresignAllowed(req.user!.id)
   } catch (exc) {
     if (exc instanceof RateLimitExceeded) return res.status(429).json({ error: exc.message })
     throw exc
@@ -72,18 +117,28 @@ uploadsRouter.post('/upload-url', jwtRequired, requireAuth, async (req: AuthRequ
   }
 })
 
-uploadsRouter.post('/uploads/put', jwtRequired, requireAuth, upload.single('file'), async (req: AuthRequest, res) => {
+uploadsRouter.post('/uploads/put', jwtRequired, requireAuth, async (req: AuthRequest, res) => {
   if (!isStorageConfigured()) return res.status(503).json({ error: 'File storage is not configured' })
 
-  const uploadUrl = String(req.body?.upload_url ?? '').trim()
-  const publicUrl = String(req.body?.public_url ?? '').trim()
-  let objectKey = String(req.body?.object_key ?? '').trim()
-  const contentType = String(req.body?.content_type ?? 'application/octet-stream').trim().toLowerCase()
+  let parsed: ParsedUpload
+  try {
+    parsed = await parseMultipartUpload(req)
+  } catch (exc) {
+    const message = exc instanceof Error ? exc.message : 'Invalid upload body'
+    return res.status(400).json({ error: message })
+  }
+
+  const uploadUrl = String(parsed.fields.upload_url ?? '').trim()
+  const publicUrl = String(parsed.fields.public_url ?? '').trim()
+  let objectKey = String(parsed.fields.object_key ?? '').trim()
+  const contentType = String(parsed.fields.content_type ?? parsed.file?.mimeType ?? 'application/octet-stream')
+    .trim()
+    .toLowerCase()
 
   if (!uploadUrl) return res.status(400).json({ error: 'upload_url is required' })
   if (!isAllowedUploadUrl(uploadUrl)) return res.status(400).json({ error: 'Invalid upload URL' })
 
-  const file = req.file
+  const file = parsed.file
   if (!file) return res.status(400).json({ error: 'file is required' })
   if (!file.buffer.length) return res.status(400).json({ error: 'file is empty' })
   if (file.buffer.length > MAX_INVOICE_SIZE_BYTES) {
@@ -108,8 +163,8 @@ uploadsRouter.post('/uploads/put', jwtRequired, requireAuth, upload.single('file
 
   let uploadHeaders: Record<string, string> = {}
   try {
-    const parsed = JSON.parse(String(req.body?.upload_headers ?? '{}'))
-    if (parsed && typeof parsed === 'object') uploadHeaders = parsed as Record<string, string>
+    const parsedHeaders = JSON.parse(String(parsed.fields.upload_headers ?? '{}'))
+    if (parsedHeaders && typeof parsedHeaders === 'object') uploadHeaders = parsedHeaders as Record<string, string>
   } catch {
     uploadHeaders = {}
   }
@@ -131,7 +186,7 @@ uploadsRouter.post('/uploads/put', jwtRequired, requireAuth, upload.single('file
 
 uploadsRouter.post('/uploads/presign', jwtRequired, warehouseRequired, async (req: AuthRequest, res) => {
   try {
-    assertUploadPresignAllowed(req.user!.id)
+    await assertUploadPresignAllowed(req.user!.id)
   } catch (exc) {
     if (exc instanceof RateLimitExceeded) return res.status(429).json({ error: exc.message })
     throw exc
@@ -171,7 +226,7 @@ uploadsRouter.post(
   warehouseRequired,
   async (req: AuthRequest, res) => {
     try {
-      assertUploadPresignAllowed(req.user!.id)
+      await assertUploadPresignAllowed(req.user!.id)
     } catch (exc) {
       if (exc instanceof RateLimitExceeded) return res.status(429).json({ error: exc.message })
       throw exc
@@ -202,8 +257,9 @@ uploadsRouter.get('/uploads/files/*', (req, res) => {
   const objectKey = req.path.replace(/^\/uploads\/files\/?/, '')
   if (!isAllowedLocalObjectKey(objectKey)) return res.status(404).json({ error: 'Not found' })
   try {
+    const fs = require('node:fs') as { existsSync(path: string): boolean }
     const path = localFilePath(objectKey)
-    if (!existsSync(path)) return res.status(404).json({ error: 'Not found' })
+    if (!fs.existsSync(path)) return res.status(404).json({ error: 'Not found' })
     return res.sendFile(path)
   } catch {
     return res.status(404).json({ error: 'Not found' })

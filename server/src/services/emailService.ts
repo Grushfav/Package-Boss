@@ -1,3 +1,4 @@
+import { defer } from '../cloudflareEnv.js'
 import { PAYMENT_METHOD_LABELS, SHIPPER_LABELS, STATUS_LABELS } from '../constants.js'
 import { config } from '../config.js'
 import type { packages, paymentCheckouts, users } from '../db/schema/index.js'
@@ -107,7 +108,7 @@ function dispatchEmail(
   subject: string,
   body: string,
   opts: { htmlBody?: string; metadata?: Record<string, unknown>; asyncSend?: boolean } = {},
-): Promise<Record<string, unknown> | null> | null {
+): Promise<Record<string, unknown> | null> | Record<string, unknown> | null {
   const provider = config.emailProvider
 
   if (provider === 'console') {
@@ -126,8 +127,12 @@ function dispatchEmail(
       })
 
     if (opts.asyncSend) {
-      void send().catch((err) => console.error(`Async email failed for ${toEmail}:`, err))
-      return null
+      defer(
+        send().catch((err) => {
+          console.error(`Async email failed for ${toEmail}:`, err)
+        }),
+      )
+      return { queued: true }
     }
     return send()
   }

@@ -48,7 +48,7 @@ function rateLimitError(res: import('express').Response, exc: RateLimitExceeded)
 
 authRouter.post('/auth/register', async (req, res) => {
   try {
-    assertRegisterAllowed(getClientIp(req))
+    await assertRegisterAllowed(getClientIp(req))
   } catch (exc) {
     if (exc instanceof RateLimitExceeded) return rateLimitError(res, exc)
     throw exc
@@ -139,17 +139,20 @@ authRouter.post('/auth/login', async (req, res) => {
 
   if (!email || !password) return res.status(400).json({ error: 'Email and password are required' })
 
+  // Read the user before the rate-limiter RPC. A Hyperdrive query started after
+  // that RPC never resolves, so the login request stays open.
+  const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1)
+
   try {
-    assertLoginAllowed(email, ip)
+    await assertLoginAllowed(email, ip)
   } catch (exc) {
     if (exc instanceof RateLimitExceeded) return rateLimitError(res, exc)
     throw exc
   }
 
-  const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1)
   if (!user || !verifyPassword(user.passwordHash, password)) {
     try {
-      recordLoginFailure(email, ip)
+      await recordLoginFailure(email, ip)
     } catch (exc) {
       if (exc instanceof RateLimitExceeded) return rateLimitError(res, exc)
       throw exc
@@ -184,7 +187,7 @@ authRouter.post('/auth/forgot-password', async (req, res) => {
   if (!email) return res.status(400).json({ error: 'Email is required' })
 
   try {
-    assertForgotPasswordAllowed(email, ip)
+    await assertForgotPasswordAllowed(email, ip)
   } catch (exc) {
     if (exc instanceof RateLimitExceeded) return rateLimitError(res, exc)
     throw exc
@@ -207,7 +210,7 @@ authRouter.post('/auth/forgot-password', async (req, res) => {
 
 authRouter.get('/auth/reset-password/validate', async (req, res) => {
   try {
-    assertResetPasswordAllowed(getClientIp(req))
+    await assertResetPasswordAllowed(getClientIp(req))
   } catch (exc) {
     if (exc instanceof RateLimitExceeded) return rateLimitError(res, exc)
     throw exc
@@ -222,7 +225,7 @@ authRouter.get('/auth/reset-password/validate', async (req, res) => {
 
 authRouter.post('/auth/reset-password', async (req, res) => {
   try {
-    assertResetPasswordAllowed(getClientIp(req))
+    await assertResetPasswordAllowed(getClientIp(req))
   } catch (exc) {
     if (exc instanceof RateLimitExceeded) return rateLimitError(res, exc)
     throw exc

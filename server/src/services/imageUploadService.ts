@@ -1,6 +1,7 @@
-import { existsSync } from 'node:fs'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
+
+const require = createRequire(import.meta.url)
 import { fileURLToPath } from 'node:url'
 import { randomUUID } from 'node:crypto'
 import { config } from '../config.js'
@@ -31,6 +32,7 @@ const EXT_BY_MIME: Record<string, string> = {
 }
 
 const ALLOWED_LOCAL_PREFIXES = ['packages/', 'invoices/', 'transfer-proofs/']
+const ALLOWED_STORAGE_HOST_SUFFIXES = ['.backblazeb2.com']
 
 export function guessContentType(filename: string, defaultType = 'application/octet-stream'): string {
   const ext = filename.includes('.') ? filename.split('.').pop()!.toLowerCase() : ''
@@ -108,6 +110,8 @@ export function localFilePath(objectKey: string): string {
 }
 
 export async function saveLocalUpload(objectKey: string, fileBytes: Buffer): Promise<void> {
+  if (!isLocalUploadEnabled()) throw new Error('Local uploads are disabled')
+  const { mkdir, writeFile } = await import('node:fs/promises')
   const path = localFilePath(objectKey)
   await mkdir(dirname(path), { recursive: true })
   await writeFile(path, fileBytes)
@@ -145,7 +149,8 @@ export function resolveStoredUrl(stored: string | null | undefined): string | nu
   if (publicBase) return `${publicBase}/${stored.replace(/^\//, '')}`
   if (isLocalUploadEnabled() && isAllowedLocalObjectKey(stored)) {
     try {
-      if (existsSync(localFilePath(stored))) return localPublicUrl(stored)
+      const fs = require('node:fs') as { existsSync(path: string): boolean }
+      if (fs.existsSync(localFilePath(stored))) return localPublicUrl(stored)
     } catch {
       return null
     }
@@ -240,17 +245,36 @@ export async function completePresignedUpload(opts: {
   }
 }
 
+function isAllowedStoredUrl(key: string): boolean {
+  try {
+    const url = new URL(key)
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return false
+    const host = url.hostname.toLowerCase()
+    if (ALLOWED_STORAGE_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix))) return true
+    const base = config.storagePublicUrl.trim()
+    if (!base) return false
+    return url.origin === new URL(base).origin
+  } catch {
+    return false
+  }
+}
+
+function hasObjectPrefix(key: string, prefixes: string[]): boolean {
+  if (!key || key.includes('..') || key.includes('\\')) return false
+  return prefixes.some((prefix) => key.startsWith(prefix))
+}
+
 export function isValidInvoiceReference(key: string, shippingId?: string | null): boolean {
   if (!key) return false
-  if (key.startsWith('http://') || key.startsWith('https://')) return true
+  if (key.startsWith('http://') || key.startsWith('https://')) return isAllowedStoredUrl(key)
   if (shippingId && key.startsWith(`invoices/${shippingId}/`)) return true
-  return key.startsWith('invoices/')
+  return hasObjectPrefix(key, ['invoices/'])
 }
 
 export function isValidTransferProofReference(key: string): boolean {
   if (!key) return false
-  if (key.startsWith('http://') || key.startsWith('https://')) return true
-  return key.startsWith('transfer-proofs/')
+  if (key.startsWith('http://') || key.startsWith('https://')) return isAllowedStoredUrl(key)
+  return hasObjectPrefix(key, ['transfer-proofs/'])
 }
 
 export function isValidPhotoReference(
@@ -258,10 +282,10 @@ export function isValidPhotoReference(
   opts: { unidentified?: boolean; shippingId?: string | null } = {},
 ): boolean {
   if (!key) return false
-  if (key.startsWith('http://') || key.startsWith('https://')) return true
+  if (key.startsWith('http://') || key.startsWith('https://')) return isAllowedStoredUrl(key)
   if (opts.unidentified) {
-    return key.startsWith('packages/unidentified/') || key.startsWith('packages/')
+    return hasObjectPrefix(key, ['packages/unidentified/', 'packages/'])
   }
   if (opts.shippingId && key.startsWith(`packages/${opts.shippingId}/`)) return true
-  return key.startsWith('packages/')
+  return hasObjectPrefix(key, ['packages/'])
 }

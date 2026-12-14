@@ -1,4 +1,6 @@
-import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, or } from 'drizzle-orm'
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm'
+import { defer } from '../cloudflareEnv.js'
+import { withDatabase } from '../db/index.js'
 import { validate as validateUuid } from 'uuid'
 import { PACKAGE_STATUSES, UNIDENTIFIED_HOLDER_SHIPPING_ID } from '../constants.js'
 import { db } from '../db/index.js'
@@ -500,7 +502,8 @@ export async function broadcastAnnouncement(
     .returning()
 
   if (normalized.includes('email')) {
-    void runEmailBroadcast(job!.id, announcement.id)
+    // The broadcast Durable Object cannot be awaited in this request after the database writes.
+    defer(() => runEmailBroadcast(job!.id, announcement.id))
   }
 
   return job!
@@ -523,13 +526,24 @@ async function recipientUsersForAudience(audience: string): Promise<UserRow[]> {
   return db.select().from(users).where(and(base, eq(users.role, 'customer')))
 }
 
-async function runEmailBroadcast(jobId: string, announcementId: string) {
+const BROADCAST_BATCH_SIZE = 25
+
+export async function processBroadcastBatch(
+  jobId: string,
+  announcementId: string,
+  offset: number,
+): Promise<{ done: boolean; nextOffset: number }> {
   const { sendAnnouncementEmail } = await import('./emailService.js')
   const [job] = await db.select().from(broadcastJobs).where(eq(broadcastJobs.id, jobId)).limit(1)
   const [announcement] = await db.select().from(announcements).where(eq(announcements.id, announcementId)).limit(1)
-  if (!job || !announcement) return
+  if (!job || !announcement) return { done: true, nextOffset: offset }
 
-  await db.update(broadcastJobs).set({ status: 'running', startedAt: new Date() }).where(eq(broadcastJobs.id, jobId))
+  if (offset === 0) {
+    await db
+      .update(broadcastJobs)
+      .set({ status: 'running', startedAt: job.startedAt ?? new Date() })
+      .where(eq(broadcastJobs.id, jobId))
+  }
 
   type EmailTarget = { user: UserRow; trackingNumbers: string[] }
   let emailTargets: EmailTarget[]
@@ -554,14 +568,19 @@ async function runEmailBroadcast(jobId: string, announcementId: string) {
     emailTargets = audienceUsers.map((user) => ({ user, trackingNumbers: [] as string[] }))
   }
 
-  let sent = 0
-  let failed = 0
   const seenEmails = new Set<string>()
-  for (const { user, trackingNumbers } of emailTargets) {
-    const email = (user.email || '').trim().toLowerCase()
+  const uniqueTargets: EmailTarget[] = []
+  for (const target of emailTargets) {
+    const email = (target.user.email || '').trim().toLowerCase()
     if (!email || seenEmails.has(email)) continue
     seenEmails.add(email)
+    uniqueTargets.push(target)
+  }
 
+  const batch = uniqueTargets.slice(offset, offset + BROADCAST_BATCH_SIZE)
+  let sent = 0
+  let failed = 0
+  for (const { user, trackingNumbers } of batch) {
     let bodyText = announcement.body
     if (trackingNumbers.length) {
       bodyText = `${announcement.body}\n\nYour affected package(s): ${trackingNumbers.join(', ')}`
@@ -575,8 +594,28 @@ async function runEmailBroadcast(jobId: string, announcementId: string) {
     }
   }
 
+  const nextOffset = offset + batch.length
+  const done = nextOffset >= uniqueTargets.length
   await db
     .update(broadcastJobs)
-    .set({ sentCount: sent, failedCount: failed, status: 'completed', completedAt: new Date() })
+    .set({
+      sentCount: sql`${broadcastJobs.sentCount} + ${sent}`,
+      failedCount: sql`${broadcastJobs.failedCount} + ${failed}`,
+      status: done ? 'completed' : 'running',
+      completedAt: done ? new Date() : null,
+    })
     .where(eq(broadcastJobs.id, jobId))
+
+  return { done, nextOffset }
+}
+
+async function runEmailBroadcast(jobId: string, announcementId: string) {
+  await withDatabase(async () => {
+    let offset = 0
+    while (true) {
+      const result = await processBroadcastBatch(jobId, announcementId, offset)
+      if (result.done) break
+      offset = result.nextOffset
+    }
+  })
 }

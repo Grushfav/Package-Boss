@@ -8,7 +8,8 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build && node scripts/spa-fallback.mjs",
+    "build": "tsc -b && vite build",
+    "build:render": "npm run build && node scripts/spa-fallback.mjs",
     "start": "serve dist -s -l ${PORT:-3000}",
     "lint": "eslint .",
     "preview": "vite preview",

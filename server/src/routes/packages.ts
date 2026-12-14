@@ -109,7 +109,7 @@ packagesRouter.get('/me/packages/:packageId/bill-invoice', jwtRequired, requireA
 
 packagesRouter.post('/me/packages/:packageId/invoice/presign', jwtRequired, requireAuth, async (req: AuthRequest, res) => {
   try {
-    assertUploadPresignAllowed(req.user!.id)
+    await assertUploadPresignAllowed(req.user!.id)
   } catch (exc) {
     if (exc instanceof RateLimitExceeded) return res.status(429).json({ error: exc.message })
     throw exc

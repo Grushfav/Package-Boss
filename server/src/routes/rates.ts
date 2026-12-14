@@ -28,9 +28,9 @@ ratesRouter.get('/rates', (_req, res) => {
   return res.json(payload)
 })
 
-ratesRouter.get('/rates/estimate', (req, res) => {
+ratesRouter.get('/rates/estimate', async (req, res) => {
   try {
-    assertRatesEstimateAllowed(getClientIp(req))
+    await assertRatesEstimateAllowed(getClientIp(req))
   } catch (exc) {
     if (exc instanceof RateLimitExceeded) return res.status(429).json({ error: exc.message })
     throw exc
