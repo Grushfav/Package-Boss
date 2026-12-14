@@ -1,4 +1,5 @@
 import { and, count, eq, inArray, ne } from 'drizzle-orm'
+import { withDatabase } from '../db/index.js'
 import { UNIDENTIFIED_HOLDER_SHIPPING_ID } from '../constants.js'
 import { db } from '../db/index.js'
 import {
@@ -200,15 +201,17 @@ async function main() {
   const preview = process.argv.includes('--preview')
   const skipAnnouncements = process.argv.includes('--keep-announcements')
 
-  if (preview) {
-    const counts = await previewClearTestData()
-    console.log(JSON.stringify(counts, null, 2))
-    return
-  }
+  await withDatabase(async () => {
+    if (preview) {
+      const counts = await previewClearTestData()
+      console.log(JSON.stringify(counts, null, 2))
+      return
+    }
 
-  const result = await clearTestData(!skipAnnouncements)
-  console.log(`Deleted ${result.total()} rows:`)
-  console.log(JSON.stringify(result.counts, null, 2))
+    const result = await clearTestData(!skipAnnouncements)
+    console.log(`Deleted ${result.total()} rows:`)
+    console.log(JSON.stringify(result.counts, null, 2))
+  })
 }
 
 main().catch((err) => {

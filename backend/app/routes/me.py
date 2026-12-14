@@ -285,3 +285,97 @@ def delete_my_authorized_pickup(pickup_id: str):
 
     delete_authorized_pickup(pickup)
     return jsonify({"message": "Authorized pickup person removed"})
+
+
+@me_bp.route("/me/commerce", methods=["GET"])
+@jwt_required()
+def get_my_commerce():
+    user, auth_err = resolve_jwt_user()
+    if auth_err:
+        return auth_err
+
+    from app.services.customer_commerce_service import commerce_summary
+
+    return jsonify(commerce_summary(user))
+
+
+@me_bp.route("/me/wallet/top-ups", methods=["POST"])
+@jwt_required()
+def add_my_wallet_funds():
+    user, auth_err = resolve_jwt_user()
+    if auth_err:
+        return auth_err
+
+    from decimal import Decimal, InvalidOperation
+
+    from app.services.customer_commerce_service import add_wallet_funds
+
+    data = request.get_json(silent=True) or {}
+    try:
+        amount = Decimal(str(data.get("amount_jmd") or "0"))
+    except (InvalidOperation, ValueError):
+        return jsonify({"error": "Enter a valid amount"}), 400
+
+    try:
+        summary = add_wallet_funds(user, amount)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify(summary)
+
+
+@me_bp.route("/me/notifications", methods=["GET"])
+@jwt_required()
+def list_my_notifications():
+    user, auth_err = resolve_jwt_user()
+    if auth_err:
+        return auth_err
+
+    from app.services.customer_commerce_service import list_notifications
+
+    return jsonify({"notifications": list_notifications(user, limit=30)})
+
+
+@me_bp.route("/me/notifications/read", methods=["POST"])
+@jwt_required()
+def read_my_notifications():
+    user, auth_err = resolve_jwt_user()
+    if auth_err:
+        return auth_err
+
+    from app.services.customer_commerce_service import mark_notifications_read
+
+    mark_notifications_read(user)
+    return jsonify({"ok": True})
+
+
+@me_bp.route("/me/local-deliveries", methods=["POST"])
+@jwt_required()
+def create_my_local_delivery():
+    user, auth_err = resolve_jwt_user()
+    if auth_err:
+        return auth_err
+
+    from app.services.customer_commerce_service import (
+        InsufficientWallet,
+        LocalDeliveryDisabled,
+        create_local_delivery,
+        wallet_balance,
+    )
+
+    data = request.get_json(silent=True) or {}
+    try:
+        delivery = create_local_delivery(user, data)
+    except LocalDeliveryDisabled:
+        return jsonify({"error": "Local delivery is turned off right now."}), 403
+    except InsufficientWallet as exc:
+        return jsonify(
+            {
+                "error": str(exc),
+                "wallet_balance_jmd": float(exc.balance),
+                "fee_jmd": float(exc.fee),
+            }
+        ), 402
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    return jsonify({"delivery": delivery, "wallet_balance_jmd": float(wallet_balance(user.id))}), 201

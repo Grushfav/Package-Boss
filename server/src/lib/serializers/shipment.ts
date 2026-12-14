@@ -1,4 +1,4 @@
-import { SHIPMENT_STATUS_LABELS } from '../../constants.js'
+import { SHIPMENT_STATUS_LABELS, WORKFLOW_STATUSES } from '../../constants.js'
 import type { packages, shipments } from '../../db/schema/index.js'
 import { utcIsoformat } from '../dates.js'
 import { warehousePackageToDict } from './package.js'
@@ -17,8 +17,11 @@ export function shipmentToDict(
 ): Record<string, unknown> {
   const pkgs = opts.packages ?? []
   let totalWeight = 0
+  const byStatus: Record<string, number> = {}
+  for (const status of WORKFLOW_STATUSES) byStatus[status] = 0
   for (const p of pkgs) {
     if (p.actualWeightLbs != null) totalWeight += parseFloat(p.actualWeightLbs)
+    if (p.status in byStatus) byStatus[p.status] += 1
   }
 
   const data: Record<string, unknown> = {
@@ -32,6 +35,7 @@ export function shipmentToDict(
     created_by_name: opts.createdByName ?? null,
     departed_at: utcIsoformat(shipment.departedAt),
     package_count: pkgs.length,
+    status_counts: byStatus,
     total_weight_lbs: Math.round(totalWeight * 100) / 100,
     created_at: utcIsoformat(shipment.createdAt),
     updated_at: utcIsoformat(shipment.updatedAt),

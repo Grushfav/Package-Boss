@@ -1144,6 +1144,7 @@ staffRouter.get(
     const fromDate = String(req.query.from ?? '').trim()
     const toDate = String(req.query.to ?? '').trim()
     const status = String(req.query.status ?? '').trim() || null
+    const shipmentId = String(req.query.shipment_id ?? '').trim() || null
     let limit = parseInt(String(req.query.limit ?? '50'), 10)
     let offset = parseInt(String(req.query.offset ?? '0'), 10)
     if (Number.isNaN(limit)) limit = 50
@@ -1155,10 +1156,15 @@ staffRouter.get(
       return res.status(400).json({ error: 'Invalid status filter' })
     }
 
+    if (shipmentId && shipmentId !== 'none' && !validateUuid(shipmentId)) {
+      return res.status(400).json({ error: 'Invalid shipment_id filter' })
+    }
+
     const [rows, total] = await listWarehousePackages({
       fromDate: fromDate || null,
       toDate: toDate || null,
       status,
+      shipmentId,
       limit,
       offset,
     })
@@ -1575,7 +1581,7 @@ staffRouter.patch(
   },
 )
 
-staffRouter.get('/staff/shipments', permissionRequired('status_transit'), async (req, res) => {
+staffRouter.get('/staff/shipments', permissionRequired('status_transit', 'status_customs', 'status_pickup', 'billing', 'receive'), async (req, res) => {
   const status = String(req.query.status ?? '').trim() || null
   if (status && !(SHIPMENT_STATUSES as readonly string[]).includes(status)) {
     return res.status(400).json({ error: 'Invalid status' })

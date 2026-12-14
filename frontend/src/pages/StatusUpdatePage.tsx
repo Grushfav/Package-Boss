@@ -1,6 +1,6 @@
 import { CalendarDays, CheckCircle2, ChevronDown, ChevronUp, Megaphone, Package as PackageIcon, Plane, RefreshCw, ScanLine, Search, Shield, ShoppingBag, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { getErrorMessage } from '../api/client'
 import {
@@ -41,6 +41,11 @@ import { Button } from '../components/ui/Button'
 import { IconBadge } from '../components/ui/IconBadge'
 import { Input } from '../components/ui/Input'
 import { formatAppDateInput } from '../lib/datetime'
+import {
+  NO_DEPARTURE_FILTER,
+  groupPackagesByDeparture,
+  resolveQueuePresetCount,
+} from '../lib/statusQueueGrouping'
 import type { Package } from '../types'
 
 function formatDateInput(date: Date): string {
@@ -194,10 +199,13 @@ export function StatusUpdatePage() {
     ? presetParam
     : 'custom'
   const activeQueue = QUEUE_PRESETS.find((p) => p.id === activePreset)
+  const departureParam = searchParams.get('departure')
+  const shipmentFilter = useMemo(() => (departureParam || '').trim(), [departureParam])
 
   const [fromDate, setFromDate] = useState(defaultFromDate)
   const [toDate, setToDate] = useState(today)
   const [filterStatus, setFilterStatus] = useState('')
+  const [filterShipments, setFilterShipments] = useState<ShipmentSummary[]>([])
   const [packages, setPackages] = useState<Package[]>([])
   const [total, setTotal] = useState(0)
   const [pageSize, setPageSize] = useState<QueuePageSize>(50)
@@ -277,12 +285,34 @@ export function StatusUpdatePage() {
     [selectionSource, selectedIds],
   )
 
+  const refreshFilterShipments = useCallback(() => {
+    fetchShipments({ limit: 50 })
+      .then(({ shipments }) => setFilterShipments(shipments))
+      .catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    refreshFilterShipments()
+  }, [refreshFilterShipments])
+
   function presetCount(preset: QueuePreset): number | null {
-    if (!counts) return null
-    if (preset.id === 'today') return counts.packages_today
-    if (preset.status && counts.status_counts) return counts.status_counts[preset.status] ?? 0
-    return null
+    return resolveQueuePresetCount({
+      presetId: preset.id,
+      presetStatus: preset.status,
+      shipmentFilter,
+      counts,
+      shipments: filterShipments,
+    })
   }
+
+  const activeFilterShipment = filterShipments.find((s) => s.id === shipmentFilter) ?? null
+
+  const departureGroups = useMemo(() => groupPackagesByDeparture(packages), [packages])
+  const showDepartureGroupHeaders = !shipmentFilter && packages.length > 0
+  const departureLabel =
+    shipmentFilter === NO_DEPARTURE_FILTER
+      ? 'no departure assigned'
+      : (activeFilterShipment?.reference ?? 'selected departure')
 
   const selectedCustomsPackages = useMemo(
     () => selectionSource.filter((pkg) => selectedIds.has(pkg.id) && pkg.status === 'customs'),
@@ -320,6 +350,7 @@ export function StatusUpdatePage() {
           from,
           to,
           status: status || undefined,
+          shipmentId: shipmentFilter || undefined,
           limit: nextPageSize,
           offset,
         })
@@ -349,7 +380,7 @@ export function StatusUpdatePage() {
         }
       }
     },
-    [page, pageSize],
+    [page, pageSize, shipmentFilter],
   )
 
   const handleLoad = useCallback(async () => {
@@ -357,10 +388,27 @@ export function StatusUpdatePage() {
     await loadPackages(fromDate, toDate, filterStatus, { page: 1 })
   }, [fromDate, toDate, filterStatus, loadPackages])
 
+  /** Keep the departure filter in the URL when switching queues or filter modes. */
+  function queueSearchParams(params: Record<string, string>): URLSearchParams {
+    const next = new URLSearchParams(params)
+    if (shipmentFilter) next.set('departure', shipmentFilter)
+    return next
+  }
+
+  function selectDeparture(value: string) {
+    setPage(1)
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      if (value) next.set('departure', value)
+      else next.delete('departure')
+      return next
+    })
+  }
+
   function selectPreset(preset: QueuePresetId) {
     if (preset === 'custom') {
       loadSeqRef.current += 1
-      setSearchParams({})
+      setSearchParams(queueSearchParams({}))
       setPackages([])
       setTotal(0)
       setPage(1)
@@ -378,7 +426,7 @@ export function StatusUpdatePage() {
     setSelectionPool([])
     setLoadLoading(true)
     setPage(1)
-    setSearchParams({ preset })
+    setSearchParams(queueSearchParams({ preset }))
   }
 
   // Work-queue presets: derive filters from the preset and load in one place
@@ -395,18 +443,112 @@ export function StatusUpdatePage() {
     setQueueLoaded(true)
     void loadPackages(query.from, query.to, query.status)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activePreset, today, page, pageSize])
+  }, [activePreset, today, page, pageSize, shipmentFilter])
 
   // Custom search: only reload after the user has clicked Load (queueLoaded).
   useEffect(() => {
     if (activePreset !== 'custom' || !queueLoaded) return
     void loadPackages(fromDate, toDate, filterStatus)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activePreset, fromDate, toDate, filterStatus, page, pageSize, queueLoaded])
+  }, [activePreset, fromDate, toDate, filterStatus, page, pageSize, queueLoaded, shipmentFilter])
 
   function changePageSize(nextSize: QueuePageSize) {
     setPageSize(nextSize)
     setPage(1)
+  }
+
+  function renderPackageRows() {
+    const renderRows = (pkgs: Package[]) =>
+      pkgs.map((pkg) => {
+                  const days = daysInCurrentStatus(pkg)
+                  return (
+                    <tr key={pkg.id} className="border-b border-border/60 last:border-0">
+                      <td className="py-3 pr-3">
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.has(pkg.id)}
+                          onChange={() => togglePackage(pkg.id)}
+                          className="h-4 w-4 rounded border-border accent-boss-gold"
+                        />
+                      </td>
+                      <td className="py-3 pr-3">
+                        <p className="font-mono font-semibold">{pkg.tracking_number}</p>
+                        {pkg.carrier_tracking && (
+                          <p className="text-xs text-muted">{pkg.carrier_tracking}</p>
+                        )}
+                      </td>
+                      <td className="py-3 pr-3">
+                        {pkg.customer ? (
+                          <>
+                            <p className="font-medium">{pkg.customer.full_name}</p>
+                            <p className="text-xs text-muted">{pkg.customer.shipping_id}</p>
+                          </>
+                        ) : (
+                          <span className="text-muted">—</span>
+                        )}
+                      </td>
+                      <td className="py-3 pr-3 text-xs">
+                        {pkg.shipment ? (
+                          <span title={pkg.shipment.departure_date}>{pkg.shipment.reference}</span>
+                        ) : (
+                          <span className="text-muted">—</span>
+                        )}
+                      </td>
+                      <td className="py-3 pr-3">
+                        <StatusBadge status={pkg.status} label={pkg.status_label} />
+                      </td>
+                      <td className="py-3 pr-3">
+                        <span
+                          className={`text-xs ${
+                            INVOICE_BADGE_CLASS[pkg.invoice_status ?? 'pending'] ?? 'text-muted'
+                          }`}
+                        >
+                          {pkg.invoice_status_label ?? '—'}
+                        </span>
+                      </td>
+                      <td className="py-3 pr-3">
+                        <span className="text-xs">{pkg.billing_status_label ?? '—'}</span>
+                        {pkg.total_due_jmd != null && pkg.billing_status !== 'pending' && (
+                          <p className="text-xs font-semibold">{formatJmd(pkg.total_due_jmd)}</p>
+                        )}
+                      </td>
+                      <td className="py-3 pr-3 text-muted">
+                        {days != null ? `${days}d` : '—'}
+                      </td>
+                      <td className="py-3 pr-3">{pkg.billable_weight_lbs ?? '—'} lbs</td>
+                      <td className="py-3">
+                        <button
+                          type="button"
+                          disabled={!canManagePackages}
+                          title={
+                            canManagePackages
+                              ? undefined
+                              : 'Requires billing or invoice request permission'
+                          }
+                          onClick={() => setStaffPackage(pkg)}
+                          className="text-xs font-semibold text-boss-gold hover:underline disabled:cursor-not-allowed disabled:text-muted disabled:no-underline"
+                        >
+                          Manage
+                        </button>
+                      </td>
+                    </tr>
+                  )
+      })
+    if (!showDepartureGroupHeaders) return renderRows(packages)
+    return departureGroups.map((group) => (
+      <Fragment key={group.key}>
+        <tr className="border-b border-border/60 bg-foreground/[0.04]">
+          <td colSpan={10} className="py-2 pr-3 text-xs">
+            <span className="font-semibold text-foreground">{group.label}</span>
+            {group.sublabel && <span className="ml-2 text-muted">{group.sublabel}</span>}
+            <span className="ml-2 text-muted">
+              · {group.packages.length} package{group.packages.length === 1 ? '' : 's'}
+            </span>
+          </td>
+        </tr>
+        {renderRows(group.packages)}
+      </Fragment>
+    ))
   }
 
   function renderSelectionControls() {
@@ -416,6 +558,7 @@ export function StatusUpdatePage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-muted">
             {total} package{total === 1 ? '' : 's'}
+            {shipmentFilter && <span> in {departureLabel}</span>}
             {total > 0 && ` · showing ${rangeStart}–${rangeEnd}`}
             {selectedIds.size > 0 && (
               <>
@@ -935,6 +1078,41 @@ export function StatusUpdatePage() {
         </div>
       </div>
 
+      <div className="mb-4 flex flex-wrap items-center gap-2 -mt-2">
+        <label
+          htmlFor="departure-filter"
+          className="text-xs font-semibold uppercase tracking-wider text-muted"
+        >
+          Departure
+        </label>
+        <select
+          id="departure-filter"
+          value={shipmentFilter}
+          onChange={(e) => selectDeparture(e.target.value)}
+          className="min-w-[16rem] rounded-lg border border-border bg-input px-3 py-2 text-sm text-foreground focus:border-boss-gold focus:outline-none focus:ring-1 focus:ring-boss-gold"
+        >
+          <option value="">All departures (mixed)</option>
+          <option value={NO_DEPARTURE_FILTER}>No departure assigned</option>
+          {shipmentFilter && shipmentFilter !== NO_DEPARTURE_FILTER && !activeFilterShipment && (
+            <option value={shipmentFilter}>Selected departure</option>
+          )}
+          {filterShipments.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.reference} · {s.departure_date} · {s.status_label}
+            </option>
+          ))}
+        </select>
+        {shipmentFilter && (
+          <button
+            type="button"
+            onClick={() => selectDeparture('')}
+            className="text-xs font-semibold text-boss-gold hover:underline"
+          >
+            Clear
+          </button>
+        )}
+      </div>
+
       {activePreset === 'custom' && (
         <div className="rounded-2xl border border-border bg-card">
           <div className="border-b border-border p-4">
@@ -1009,7 +1187,7 @@ export function StatusUpdatePage() {
                 type="date"
                 value={fromDate}
                 onChange={(e) => {
-                  setSearchParams({})
+                  setSearchParams(queueSearchParams({}))
                   setFromDate(e.target.value)
                 }}
               />
@@ -1018,7 +1196,7 @@ export function StatusUpdatePage() {
                 type="date"
                 value={toDate}
                 onChange={(e) => {
-                  setSearchParams({})
+                  setSearchParams(queueSearchParams({}))
                   setToDate(e.target.value)
                 }}
               />
@@ -1029,7 +1207,7 @@ export function StatusUpdatePage() {
                 <select
                   value={filterStatus}
                   onChange={(e) => {
-                    setSearchParams({})
+                    setSearchParams(queueSearchParams({}))
                     setFilterStatus(e.target.value)
                   }}
                   className="w-full rounded-lg border border-border bg-input px-4 py-3 text-foreground focus:border-boss-gold focus:outline-none focus:ring-1 focus:ring-boss-gold"
@@ -1090,81 +1268,7 @@ export function StatusUpdatePage() {
                 </tr>
               </thead>
               <tbody>
-                {packages.map((pkg) => {
-                  const days = daysInCurrentStatus(pkg)
-                  return (
-                    <tr key={pkg.id} className="border-b border-border/60 last:border-0">
-                      <td className="py-3 pr-3">
-                        <input
-                          type="checkbox"
-                          checked={selectedIds.has(pkg.id)}
-                          onChange={() => togglePackage(pkg.id)}
-                          className="h-4 w-4 rounded border-border accent-boss-gold"
-                        />
-                      </td>
-                      <td className="py-3 pr-3">
-                        <p className="font-mono font-semibold">{pkg.tracking_number}</p>
-                        {pkg.carrier_tracking && (
-                          <p className="text-xs text-muted">{pkg.carrier_tracking}</p>
-                        )}
-                      </td>
-                      <td className="py-3 pr-3">
-                        {pkg.customer ? (
-                          <>
-                            <p className="font-medium">{pkg.customer.full_name}</p>
-                            <p className="text-xs text-muted">{pkg.customer.shipping_id}</p>
-                          </>
-                        ) : (
-                          <span className="text-muted">—</span>
-                        )}
-                      </td>
-                      <td className="py-3 pr-3 text-xs">
-                        {pkg.shipment ? (
-                          <span title={pkg.shipment.departure_date}>{pkg.shipment.reference}</span>
-                        ) : (
-                          <span className="text-muted">—</span>
-                        )}
-                      </td>
-                      <td className="py-3 pr-3">
-                        <StatusBadge status={pkg.status} label={pkg.status_label} />
-                      </td>
-                      <td className="py-3 pr-3">
-                        <span
-                          className={`text-xs ${
-                            INVOICE_BADGE_CLASS[pkg.invoice_status ?? 'pending'] ?? 'text-muted'
-                          }`}
-                        >
-                          {pkg.invoice_status_label ?? '—'}
-                        </span>
-                      </td>
-                      <td className="py-3 pr-3">
-                        <span className="text-xs">{pkg.billing_status_label ?? '—'}</span>
-                        {pkg.total_due_jmd != null && pkg.billing_status !== 'pending' && (
-                          <p className="text-xs font-semibold">{formatJmd(pkg.total_due_jmd)}</p>
-                        )}
-                      </td>
-                      <td className="py-3 pr-3 text-muted">
-                        {days != null ? `${days}d` : '—'}
-                      </td>
-                      <td className="py-3 pr-3">{pkg.billable_weight_lbs ?? '—'} lbs</td>
-                      <td className="py-3">
-                        <button
-                          type="button"
-                          disabled={!canManagePackages}
-                          title={
-                            canManagePackages
-                              ? undefined
-                              : 'Requires billing or invoice request permission'
-                          }
-                          onClick={() => setStaffPackage(pkg)}
-                          className="text-xs font-semibold text-boss-gold hover:underline disabled:cursor-not-allowed disabled:text-muted disabled:no-underline"
-                        >
-                          Manage
-                        </button>
-                      </td>
-                    </tr>
-                  )
-                })}
+                {renderPackageRows()}
               </tbody>
             </table>
             </div>
@@ -1194,81 +1298,7 @@ export function StatusUpdatePage() {
                 </tr>
               </thead>
               <tbody>
-                {packages.map((pkg) => {
-                  const days = daysInCurrentStatus(pkg)
-                  return (
-                    <tr key={pkg.id} className="border-b border-border/60 last:border-0">
-                      <td className="py-3 pr-3">
-                        <input
-                          type="checkbox"
-                          checked={selectedIds.has(pkg.id)}
-                          onChange={() => togglePackage(pkg.id)}
-                          className="h-4 w-4 rounded border-border accent-boss-gold"
-                        />
-                      </td>
-                      <td className="py-3 pr-3">
-                        <p className="font-mono font-semibold">{pkg.tracking_number}</p>
-                        {pkg.carrier_tracking && (
-                          <p className="text-xs text-muted">{pkg.carrier_tracking}</p>
-                        )}
-                      </td>
-                      <td className="py-3 pr-3">
-                        {pkg.customer ? (
-                          <>
-                            <p className="font-medium">{pkg.customer.full_name}</p>
-                            <p className="text-xs text-muted">{pkg.customer.shipping_id}</p>
-                          </>
-                        ) : (
-                          <span className="text-muted">—</span>
-                        )}
-                      </td>
-                      <td className="py-3 pr-3 text-xs">
-                        {pkg.shipment ? (
-                          <span title={pkg.shipment.departure_date}>{pkg.shipment.reference}</span>
-                        ) : (
-                          <span className="text-muted">—</span>
-                        )}
-                      </td>
-                      <td className="py-3 pr-3">
-                        <StatusBadge status={pkg.status} label={pkg.status_label} />
-                      </td>
-                      <td className="py-3 pr-3">
-                        <span
-                          className={`text-xs ${
-                            INVOICE_BADGE_CLASS[pkg.invoice_status ?? 'pending'] ?? 'text-muted'
-                          }`}
-                        >
-                          {pkg.invoice_status_label ?? '—'}
-                        </span>
-                      </td>
-                      <td className="py-3 pr-3">
-                        <span className="text-xs">{pkg.billing_status_label ?? '—'}</span>
-                        {pkg.total_due_jmd != null && pkg.billing_status !== 'pending' && (
-                          <p className="text-xs font-semibold">{formatJmd(pkg.total_due_jmd)}</p>
-                        )}
-                      </td>
-                      <td className="py-3 pr-3 text-muted">
-                        {days != null ? `${days}d` : '—'}
-                      </td>
-                      <td className="py-3 pr-3">{pkg.billable_weight_lbs ?? '—'} lbs</td>
-                      <td className="py-3">
-                        <button
-                          type="button"
-                          disabled={!canManagePackages}
-                          title={
-                            canManagePackages
-                              ? undefined
-                              : 'Requires billing or invoice request permission'
-                          }
-                          onClick={() => setStaffPackage(pkg)}
-                          className="text-xs font-semibold text-boss-gold hover:underline disabled:cursor-not-allowed disabled:text-muted disabled:no-underline"
-                        >
-                          Manage
-                        </button>
-                      </td>
-                    </tr>
-                  )
-                })}
+                {renderPackageRows()}
               </tbody>
             </table>
           </div>

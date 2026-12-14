@@ -1,0 +1,49 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "package-boss-api",
+	"workers_dev": true,
+	"main": "src/worker.ts",
+	"compatibility_date": "2026-12-02",
+	"compatibility_flags": [
+		"nodejs_compat"
+	],
+	"observability": {
+		"enabled": true,
+		"traces": {
+			"enabled": true
+		}
+	},
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			"id": "f771870de32043a29ec695888070708a"
+		}
+	],
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "RATE_LIMITER",
+				"class_name": "RateLimiterDO"
+			},
+			{
+				"name": "BROADCAST_RUNNER",
+				"class_name": "BroadcastRunnerDO"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": [
+				"RateLimiterDO",
+				"BroadcastRunnerDO"
+			]
+		}
+	],
+	"vars": {
+		"NODE_ENV": "production",
+		"EMAIL_PROVIDER": "worker",
+		"WHATSAPP_PROVIDER": "console",
+		"LOCAL_UPLOADS_ENABLED": "false"
+	}
+}

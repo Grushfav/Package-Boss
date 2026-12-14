@@ -4,9 +4,11 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
+import axios from 'axios'
 import { api } from '../api/client'
 import { logoutSession } from '../api/auth'
 import { getHomeRoute } from '../lib/routing'
@@ -49,12 +51,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const { data } = await api.get<{ user: User }>('/me')
       setUser(data.user)
-    } catch {
-      logout()
+    } catch (err) {
+      const status = axios.isAxiosError(err) ? err.response?.status : undefined
+      if (status === 401 || status === 403) {
+        localStorage.removeItem('access_token')
+        setUser(null)
+      }
     } finally {
       setIsLoading(false)
     }
-  }, [logout])
+  }, [])
 
   useEffect(() => {
     refreshUser()
@@ -67,11 +73,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [isLoading, user, refreshUser])
 
+  const lastFocusRefresh = useRef(0)
   useEffect(() => {
     function handleFocus() {
-      if (localStorage.getItem('access_token')) {
-        refreshUser()
-      }
+      if (!localStorage.getItem('access_token')) return
+      const now = Date.now()
+      if (now - lastFocusRefresh.current < 30_000) return
+      lastFocusRefresh.current = now
+      void refreshUser()
     }
     window.addEventListener('focus', handleFocus)
     return () => window.removeEventListener('focus', handleFocus)

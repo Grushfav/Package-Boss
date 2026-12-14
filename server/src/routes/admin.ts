@@ -288,7 +288,7 @@ adminRouter.patch('/admin/clerks/:userId', requireAdmin, async (req, res) => {
 adminRouter.post('/admin/clerks/:userId/resend-invite', requireAdmin, async (req: AuthRequest, res) => {
   const admin = req.user!
   try {
-    assertClerkInviteResendAllowed(admin.id)
+    await assertClerkInviteResendAllowed(admin.id)
   } catch (err) {
     if (err instanceof RateLimitExceeded) return sendError(res, err.message, 429)
     throw err

@@ -78,15 +78,17 @@ No database rollback is required — both APIs share the same Postgres schema an
 
 ## Render deployment
 
-`render.yaml` at the repo root defines:
+`render.yaml` at the repo root is **production** (`main`):
 
 - **package-boss-frontend** — static Vite build
-- **package-boss-api** — Express web service (`server/`)
+- **package-boss-api** — Express web service (`server/`, Node runtime)
 
-Sync the blueprint after pushing. Set secrets on the API service: `DATABASE_URL`, `SECRET_KEY`, `JWT_SECRET_KEY`, and optional email/WhatsApp keys.
+Sync that blueprint only for production. Set secrets on the API service: `DATABASE_URL`, `SECRET_KEY`, `JWT_SECRET_KEY`, and optional email/WhatsApp keys.
 
 Build command: `cd server && npm ci && npm run build`  
 Start command: `cd server && npm start`
+
+Staging uses a separate Blueprint, `render.staging.yaml`: Docker API on Render, frontend on a Cloudflare Worker. See `docs/DEPLOY_STAGING.md`. Do not point the production blueprint at that file.
 
 ## Startup hooks
 

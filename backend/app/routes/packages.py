@@ -116,7 +116,7 @@ def presign_package_invoice(package_id: str):
     if not package:
         return jsonify({"error": "Package not found"}), 404
 
-    if package.invoice_status not in ("pending", "requested"):
+    if package.status != "received" and package.invoice_status not in ("pending", "requested"):
         return jsonify({"error": "Invoice upload is not required for this package"}), 400
 
     if package.status in INVOICE_UPLOAD_EXCLUDED_STATUSES:

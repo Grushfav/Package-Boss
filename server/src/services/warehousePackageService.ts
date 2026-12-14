@@ -811,6 +811,7 @@ export async function listWarehousePackages(
     fromDate?: string | null
     toDate?: string | null
     status?: string | null
+    shipmentId?: string | null
     limit?: number
     offset?: number
   } = {},
@@ -832,6 +833,12 @@ export async function listWarehousePackages(
 
   if (opts.status) {
     conditions.push(eq(packages.status, opts.status))
+  }
+
+  if (opts.shipmentId === 'none') {
+    conditions.push(isNull(packages.shipmentId))
+  } else if (opts.shipmentId) {
+    conditions.push(eq(packages.shipmentId, opts.shipmentId))
   }
 
   const where = and(...conditions)
@@ -1074,12 +1081,18 @@ export async function getWarehouseSummary(): Promise<Record<string, unknown>> {
     .where(and(isNull(packages.labelPrintedAt), gte(packages.receivedAt, printCutoff)))
 
   const statusCounts: Record<string, number> = {}
+  const noShipmentStatusCounts: Record<string, number> = {}
   for (const status of WORKFLOW_STATUSES) {
     const [row] = await db
       .select({ value: count() })
       .from(packages)
       .where(eq(packages.status, status))
     statusCounts[status] = Number(row?.value ?? 0)
+    const [unassignedRow] = await db
+      .select({ value: count() })
+      .from(packages)
+      .where(and(eq(packages.status, status), isNull(packages.shipmentId)))
+    noShipmentStatusCounts[status] = Number(unassignedRow?.value ?? 0)
   }
 
   const [unidentifiedRow] = await db
@@ -1091,6 +1104,11 @@ export async function getWarehouseSummary(): Promise<Record<string, unknown>> {
     .select({ value: count() })
     .from(packages)
     .where(gte(packages.receivedAt, todayStart))
+
+  const [noShipmentTodayRow] = await db
+    .select({ value: count() })
+    .from(packages)
+    .where(and(gte(packages.receivedAt, todayStart), isNull(packages.shipmentId)))
 
   const [pendingPreAlertsRow] = await db
     .select({ value: count() })
@@ -1111,6 +1129,8 @@ export async function getWarehouseSummary(): Promise<Record<string, unknown>> {
     pending_transfer_proofs: openTransferProofs,
     pending_customer_requests: openDeliveryRequests + openTransferProofs,
     status_counts: statusCounts,
+    no_shipment_status_counts: noShipmentStatusCounts,
+    no_shipment_packages_today: Number(noShipmentTodayRow?.value ?? 0),
   }
 }
 

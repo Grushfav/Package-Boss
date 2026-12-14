@@ -1,18 +1,49 @@
+import './patchAsyncHandlers.js'
 import cors from 'cors'
 import express from 'express'
 import { config, validateProductionConfig } from './config.js'
+import { beginRequestDatabase, runWithDatabase } from './db/index.js'
 import { apiRouter } from './routes/index.js'
 
 export function createApp() {
-  validateProductionConfig()
-
   const app = express()
+  let productionConfigChecked = false
 
-  app.set('trust proxy', true)
+  app.set('trust proxy', 1)
+
+  app.use((req, res, next) => {
+    if (!productionConfigChecked) {
+      try {
+        validateProductionConfig()
+        productionConfigChecked = true
+      } catch (err) {
+        next(err)
+        return
+      }
+    }
+
+    const scope = beginRequestDatabase()
+    let closed = false
+    const close = () => {
+      if (closed) return
+      closed = true
+      void scope.close()
+    }
+    res.on('finish', close)
+    res.on('close', close)
+    runWithDatabase(scope, () => next())
+  })
 
   app.use(
     cors({
-      origin: config.corsOrigins,
+      origin(origin, callback) {
+        const allowed = config.corsOrigins
+        if (!origin || allowed.includes(origin)) {
+          callback(null, true)
+          return
+        }
+        callback(null, false)
+      },
       credentials: true,
     }),
   )

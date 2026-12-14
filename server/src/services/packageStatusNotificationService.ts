@@ -4,8 +4,9 @@
  */
 import { eq, inArray } from 'drizzle-orm'
 
+import { defer } from '../cloudflareEnv.js'
 import { SHIPPER_LABELS, UNIDENTIFIED_HOLDER_SHIPPING_ID } from '../constants.js'
-import { db } from '../db/index.js'
+import { db, withDatabase } from '../db/index.js'
 import { packages, users, type UserRow } from '../db/schema/index.js'
 import { EmailServiceError, sendPackageStatusBatchEmail, sendPackageStatusEmail } from './emailService.js'
 
@@ -31,28 +32,21 @@ export function scheduleNotifyCustomersOfStatusBatch(
 
   if (!snapshots.length) return
 
-  setImmediate(() => {
-    void (async () => {
-      try {
-        const ids = snapshots.map(([id]) => id)
-        const rows = await db.select().from(packages).where(inArray(packages.id, ids))
-        const byId = new Map(rows.map((row) => [row.id, row]))
-        const rebuilt: StatusNotifyEntry[] = []
-        for (const [packageId, note] of snapshots) {
-          const pkg = byId.get(packageId)
-          if (pkg?.customerId) rebuilt.push([pkg, note])
-        }
-        if (rebuilt.length) {
-          await notifyCustomersOfStatusBatch(rebuilt, status, { verifyStatus: false })
-        }
-      } catch (err) {
-        console.error(
-          `Deferred status email failed for status=${status} (${snapshots.length} packages):`,
-          err,
-        )
+  defer(() =>
+    withDatabase(async () => {
+      const ids = snapshots.map(([id]) => id)
+      const rows = await db.select().from(packages).where(inArray(packages.id, ids))
+      const byId = new Map(rows.map((row) => [row.id, row]))
+      const rebuilt: StatusNotifyEntry[] = []
+      for (const [packageId, note] of snapshots) {
+        const pkg = byId.get(packageId)
+        if (pkg?.customerId) rebuilt.push([pkg, note])
       }
-    })()
-  })
+      if (rebuilt.length) {
+        await notifyCustomersOfStatusBatch(rebuilt, status, { verifyStatus: false })
+      }
+    }),
+  )
 }
 
 /** Send one email per customer (per shared note) when multiple packages change together. */

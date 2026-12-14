@@ -155,7 +155,7 @@ preAlertsRouter.post('/me/uploads/invoice/presign', jwtRequired, requireAuth, as
   if (!user) return
 
   try {
-    assertUploadPresignAllowed(user.id)
+    await assertUploadPresignAllowed(user.id)
   } catch (exc) {
     if (exc instanceof RateLimitExceeded) return res.status(429).json({ error: exc.message })
     throw exc

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getErrorMessage } from '../../api/client'
 import { createDeliveryRequest, DELIVERY_FEE_SUMMARY } from '../../api/deliveryRequests'
+import { MULTI_PACKAGE_HANDLING_FEE_JMD } from '../../lib/checkoutHandling'
 import { deliveryFeeAreaForParish, deliveryFeeForAddress } from '../../lib/deliveryFees'
 import {
   FULFILLMENT_TYPE_LABELS,
@@ -44,11 +45,12 @@ export function RequestDeliveryModal({
   }, [addressId, deliveryAddresses])
 
   const packagesTotal = sumJmd(packages.map((pkg) => pkg.total_due_jmd))
+  const handlingFee = packages.length > 1 ? MULTI_PACKAGE_HANDLING_FEE_JMD : 0
   const selectedAddress = deliveryAddresses.find((addr) => addr.id === addressId)
   const deliveryFee = fulfillmentType === 'delivery' && selectedAddress
     ? deliveryFeeForAddress(selectedAddress)
     : 0
-  const totalWithFee = packagesTotal + deliveryFee
+  const totalWithFee = packagesTotal + deliveryFee + handlingFee
 
   const packageSummary = useMemo(
     () => packages.map((pkg) => pkg.tracking_number).join(', '),
@@ -272,15 +274,23 @@ export function RequestDeliveryModal({
                     : '—'}
               </span>
             </div>
+            {handlingFee > 0 && (
+              <div className="mt-2 flex justify-between gap-3">
+                <span className="text-muted">Handling fee</span>
+                <span>{formatJmd(handlingFee)}</span>
+              </div>
+            )}
             <div className="mt-3 flex justify-between gap-3 border-t border-border pt-3 font-semibold">
               <span>Estimated total</span>
               <span className="text-boss-gold">
                 {packagesTotal > 0
                   ? formatJmd(totalWithFee)
                   : fulfillmentType === 'pickup'
-                    ? 'Package bills only'
+                    ? handlingFee > 0
+                      ? `${formatJmd(handlingFee)} + bills`
+                      : 'Package bills only'
                     : selectedAddress
-                      ? `${formatJmd(deliveryFee)} + bills`
+                      ? `${formatJmd(deliveryFee + handlingFee)} + bills`
                       : 'Select address'}
               </span>
             </div>
