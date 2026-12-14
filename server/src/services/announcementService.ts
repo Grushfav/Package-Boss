@@ -1,5 +1,5 @@
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm'
-import { defer } from '../cloudflareEnv.js'
+import { defer, getBroadcastRunner } from '../cloudflareEnv.js'
 import { withDatabase } from '../db/index.js'
 import { validate as validateUuid } from 'uuid'
 import { PACKAGE_STATUSES, UNIDENTIFIED_HOLDER_SHIPPING_ID } from '../constants.js'
@@ -502,8 +502,7 @@ export async function broadcastAnnouncement(
     .returning()
 
   if (normalized.includes('email')) {
-    // The broadcast Durable Object cannot be awaited in this request after the database writes.
-    defer(() => runEmailBroadcast(job!.id, announcement.id))
+    scheduleEmailBroadcast(job!.id, announcement.id)
   }
 
   return job!
@@ -607,6 +606,18 @@ export async function processBroadcastBatch(
     .where(eq(broadcastJobs.id, jobId))
 
   return { done, nextOffset }
+}
+
+function scheduleEmailBroadcast(jobId: string, announcementId: string): void {
+  // Null on Node and on the Render container: batches run in this process.
+  // On Workers the binding is set, but starting BroadcastRunnerDO after
+  // Hyperdrive writes in this request never resumes, so the same loop runs.
+  // The Durable Object class stays in the Workers bundle.
+  const runner = getBroadcastRunner()
+  if (runner) {
+    console.debug('BROADCAST_RUNNER is bound; sending this broadcast in-process')
+  }
+  defer(() => runEmailBroadcast(jobId, announcementId))
 }
 
 async function runEmailBroadcast(jobId: string, announcementId: string) {

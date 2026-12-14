@@ -1,6 +1,10 @@
+// Staging frontend only. Production stays the Render static site in render.yaml.
+// `npm run build` bakes VITE_API_URL, VITE_GOOGLE_CLIENT_ID, and
+// VITE_FACEBOOK_APP_ID into dist/. Set them in the shell before building.
+// See docs/DEPLOY_STAGING.md.
 {
 	"$schema": "../server/node_modules/wrangler/config-schema.json",
-	"name": "package-boss-frontend",
+	"name": "package-boss-frontend-staging",
 	"workers_dev": true,
 	"compatibility_date": "2026-12-02",
 	"observability": {

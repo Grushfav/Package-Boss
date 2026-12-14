@@ -1,0 +1,15 @@
+node_modules
+dist
+.git
+.env
+.env.*
+tests
+coverage
+.wrangler
+.dev.vars
+npm-debug.log*
+*.log
+*.md
+worker-configuration.d.ts
+Dockerfile
+.dockerignore

@@ -8,6 +8,7 @@ Fort Lauderdale → Kingston logistics platform. Customers sign up, receive a un
 - **API:** Express + TypeScript + Drizzle + JWT (`server/`)
 - **Schema DDL:** Flask-Migrate / Alembic (`backend/`) — Express does not own migrations
 - **Database:** Neon PostgreSQL
+- **Staging:** Docker API on Render + frontend Worker. See `docs/DEPLOY_STAGING.md`. Production stays on `main` / `render.yaml`.
 
 ## Quick start
 

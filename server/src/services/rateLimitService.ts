@@ -12,6 +12,9 @@ export class RateLimitExceeded extends Error {
 export function getClientIp(req: Request): string {
   const cf = req.headers['cf-connecting-ip']
   if (typeof cf === 'string' && cf.trim()) return cf.trim()
+  // Render (and any other reverse proxy) puts the client in X-Forwarded-For.
+  // `trust proxy` is set on the app, so req.ip is that client address.
+  if (req.ip?.trim()) return req.ip.trim()
   return req.socket?.remoteAddress || 'unknown'
 }
 
@@ -33,14 +36,18 @@ function memoryIncrement(key: string, windowSeconds: number): number {
   return entry.count
 }
 
+/**
+ * In-process window used when the RATE_LIMITER Durable Object binding is absent
+ * (plain Node, Vitest, and the Render Docker image).
+ *
+ * The Workers entry can have that binding, but a Durable Object call and a
+ * Hyperdrive query cannot share one request — the second never resumes — so
+ * Workers keep the same in-process counters. RateLimiterDO stays deployed.
+ */
 async function enforce(
   key: string,
   opts: { maxAttempts: number; windowSeconds: number; message: string; increment: boolean },
 ): Promise<void> {
-  // A Hyperdrive query and a Durable Object call cannot share one Worker request:
-  // whichever runs second never resumes. Keep the limit in this isolate.
-  // Durable Object calls and Hyperdrive queries cannot share one Worker request:
-  // the second one never resumes. Limits stay in this isolate until that is split.
   const count = opts.increment ? memoryIncrement(key, opts.windowSeconds) : memoryCount(key)
   if (count > opts.maxAttempts || (!opts.increment && count >= opts.maxAttempts)) {
     throw new RateLimitExceeded(opts.message)

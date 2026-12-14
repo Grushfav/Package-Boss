@@ -1,0 +1,43 @@
+# Staging Blueprint only. Do not replace or sync this over the production
+# blueprint (render.yaml, branch main). Create a separate Blueprint that uses
+# this file, or create the Docker web service by hand. Do not deploy from main.
+#
+# Dashboard: New > Blueprint, repo Package Boss, branch staging, Blueprint file
+# render.staging.yaml. Fill every sync:false variable in the dashboard.
+# Schema changes stay in backend/ (flask db upgrade). This service does not migrate.
+
+services:
+  - type: web
+    name: package-boss-api-staging
+    runtime: docker
+    plan: starter
+    branch: staging
+    autoDeployTrigger: commit
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: ./server
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "5001"
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        sync: false
+      - key: JWT_SECRET_KEY
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: FACEBOOK_APP_ID
+        sync: false
+      - key: FACEBOOK_APP_SECRET
+        sync: false
+      - key: EMAIL_PROVIDER
+        value: console
+      - key: WHATSAPP_PROVIDER
+        value: console
