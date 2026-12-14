@@ -22,6 +22,8 @@ import { DashboardHomePage } from './pages/dashboard/DashboardHomePage'
 import { DashboardPackagesPage } from './pages/dashboard/DashboardPackagesPage'
 import { PackageBillPage } from './pages/dashboard/PackageBillPage'
 import { DashboardNotificationsPage } from './pages/dashboard/DashboardNotificationsPage'
+import { DashboardWalletPage } from './pages/dashboard/DashboardWalletPage'
+import { LocalDeliveryPage } from './pages/dashboard/LocalDeliveryPage'
 import { DashboardPreAlertsPage } from './pages/dashboard/DashboardPreAlertsPage'
 import { DashboardProfilePage } from './pages/dashboard/DashboardProfilePage'
 import { DashboardRatesPage } from './pages/dashboard/DashboardRatesPage'
@@ -90,6 +92,8 @@ function AppRoutes() {
             <Route path="rates" element={<DashboardRatesPage />} />
             <Route path="bank-transfer" element={<DashboardBankTransferPage />} />
             <Route path="notifications" element={<DashboardNotificationsPage />} />
+            <Route path="wallet" element={<DashboardWalletPage />} />
+            <Route path="local-delivery" element={<LocalDeliveryPage />} />
           </Route>
           <Route path="/pre-alerts/new" element={<NewPreAlertPage />} />
           <Route path="/pre-alerts/:id/edit" element={<EditPreAlertPage />} />

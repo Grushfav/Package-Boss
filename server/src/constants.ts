@@ -133,7 +133,7 @@ export const PICKUP_ID_TYPE_LABELS: Record<string, string> = {
   voter_id: 'Voter ID',
 }
 
-export const INVOICE_UPLOAD_EXCLUDED_STATUSES = new Set(['received', 'ready_for_pickup', 'delivered'])
+export const INVOICE_UPLOAD_EXCLUDED_STATUSES = new Set(['ready_for_pickup', 'delivered'])
 export const INVOICE_STATUSES = ['not_required', 'pending', 'requested', 'received'] as const
 export const INVOICE_STATUS_LABELS: Record<string, string> = {
   not_required: 'Not Required',

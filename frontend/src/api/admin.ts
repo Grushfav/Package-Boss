@@ -272,3 +272,49 @@ export async function updateCustomerEmailNotificationSettings(
   )
   return data
 }
+
+export interface LocalDeliverySettings {
+  local_delivery_enabled: boolean
+  updated_at: string | null
+}
+
+export async function fetchLocalDeliverySettings(): Promise<LocalDeliverySettings> {
+  const { data } = await api.get<LocalDeliverySettings>('/admin/settings/local-delivery')
+  return data
+}
+
+export async function updateLocalDeliverySettings(enabled: boolean): Promise<LocalDeliverySettings> {
+  const { data } = await api.patch<LocalDeliverySettings>('/admin/settings/local-delivery', {
+    enabled,
+  })
+  return data
+}
+
+export interface AdminLocalDelivery {
+  id: string
+  reference: string
+  pickup_line: string
+  dropoff_line: string
+  size: string
+  fee_jmd: number
+  status: string
+}
+
+const NEXT_STATUS: Record<string, string> = {
+  confirmed: 'picked_up',
+  picked_up: 'en_route',
+  en_route: 'delivered',
+}
+
+export function nextLocalDeliveryStatus(status: string) {
+  return NEXT_STATUS[status] ?? null
+}
+
+export async function fetchOpenLocalDeliveries(): Promise<AdminLocalDelivery[]> {
+  const { data } = await api.get<{ local_deliveries: AdminLocalDelivery[] }>('/admin/local-deliveries')
+  return data.local_deliveries
+}
+
+export async function advanceAdminLocalDelivery(id: string, status: string): Promise<void> {
+  await api.patch(`/admin/local-deliveries/${id}`, { status })
+}
