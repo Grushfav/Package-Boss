@@ -214,7 +214,7 @@ export function CustomerOnboardingTour({ justSignedUp = false }: { justSignedUp?
                 Pay freight and duties in Jamaican dollars by bank transfer. Include your BOSS ID in the
                 reference so we can match your payment.
               </p>
-              <div className="space-y-2">
+              <div className="space-y-3">
                 {BANK_TRANSFER_ACCOUNTS.map((account) => (
                   <div
                     key={account.id}

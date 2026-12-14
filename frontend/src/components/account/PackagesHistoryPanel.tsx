@@ -494,12 +494,8 @@ export function PackagesHistoryPanel() {
         <div className="mt-4 rounded-xl border border-boss-gold/35 bg-boss-gold/10 px-4 py-3 text-sm">
           <p className="font-semibold text-foreground">Pickup or home delivery available</p>
           <p className="mt-1 text-muted">
-            Packages marked{' '}
-            <span className="font-semibold text-boss-gold">Ready for Pickup</span> can be collected
-            free at {PICKUP_LOCATION_LABEL} ({PICKUP_HOURS_SHORT}), or delivered home in
-            Kingston &amp; St.
-            Andrew ($800 JMD) or Portmore ($1,000 JMD) per run. Select eligible packages below,
-            then tap{' '}
+            Free pickup at {PICKUP_LOCATION_LABEL} ({PICKUP_HOURS_SHORT}), or home delivery in
+            Kingston &amp; St. Andrew ($800) / Portmore ($1,000). Select packages, then{' '}
             <span className="font-semibold text-foreground">Request pickup or delivery</span>.
           </p>
         </div>
