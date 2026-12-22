@@ -56,6 +56,12 @@ class Config:
     WAREHOUSE_COUNTRY = os.environ.get("WAREHOUSE_COUNTRY", "US")
 
     EMAIL_PROVIDER = os.environ.get("EMAIL_PROVIDER", "console")
+    EMAIL_OUTBOX_WORKERS = os.environ.get("EMAIL_OUTBOX_WORKERS", "true").strip().lower() not in (
+        "0",
+        "false",
+        "no",
+    )
+    EMAIL_OUTBOX_POLL_SECONDS = int(os.environ.get("EMAIL_OUTBOX_POLL_SECONDS", "15"))
     EMAIL_API_URL = os.environ.get("EMAIL_API_URL", "").rstrip("/")
     EMAIL_API_KEY = os.environ.get("EMAIL_API_KEY", "")
     IMAGE_UPLOAD_URL = os.environ.get("IMAGE_UPLOAD_URL", "")

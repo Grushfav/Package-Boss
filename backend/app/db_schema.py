@@ -247,3 +247,10 @@ def ensure_schema(app) -> None:
     existing = set(inspector.get_table_names())
     if not bootstrap_tables.issubset(existing):
         db.create_all()
+        inspector = inspect(db.engine)
+
+    if "email_outbox" not in inspector.get_table_names():
+        from app.models.email_outbox import EmailOutbox
+
+        EmailOutbox.__table__.create(db.engine, checkfirst=True)
+        app.logger.info("Created email_outbox table")

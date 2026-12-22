@@ -402,7 +402,9 @@ def advance_local_delivery(delivery_id: str, status: str) -> dict:
     return _delivery_dict(row)
 
 
-def record_package_status_notifications(customer: User, packages, status: str) -> None:
+def record_package_status_notifications(
+    customer: User, packages, status: str, *, commit: bool = True
+) -> None:
     from app.constants import STATUS_LABELS
 
     label = STATUS_LABELS.get(status, status.replace("_", " ").title())
@@ -416,4 +418,5 @@ def record_package_status_notifications(customer: User, packages, status: str) -
         f"{numbers}{extra}",
         "package_status",
     )
-    db.session.commit()
+    if commit:
+        db.session.commit()

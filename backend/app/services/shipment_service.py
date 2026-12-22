@@ -328,12 +328,12 @@ def depart_shipment(
                 commit=False,
             )
 
-    db.session.commit()
     from app.services.package_status_notification_service import (
         schedule_notify_customers_of_status_batch,
     )
 
     schedule_notify_customers_of_status_batch([(pkg, event_note) for pkg in updated], "in_transit")
+    db.session.commit()
     return updated, failed
 
 
@@ -549,17 +549,17 @@ def batch_depart_packages(
                 ]
             )
 
+        from app.services.package_status_notification_service import (
+            schedule_notify_customers_of_status_batch,
+        )
+
+        schedule_notify_customers_of_status_batch(
+            [(pkg, event_note) for pkg in ordered],
+            "in_transit",
+        )
         db.session.commit()
     except Exception:
         db.session.rollback()
         raise
 
-    from app.services.package_status_notification_service import (
-        schedule_notify_customers_of_status_batch,
-    )
-
-    schedule_notify_customers_of_status_batch(
-        [(pkg, event_note) for pkg in ordered],
-        "in_transit",
-    )
     return shipment, ordered

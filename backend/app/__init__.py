@@ -1,3 +1,4 @@
+import logging
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -57,6 +58,8 @@ def create_app(config_class=None):
 
     app = Flask(__name__)
     app.config.from_object(config_class)
+    if not app.debug:
+        app.logger.setLevel(logging.INFO)
 
     db.init_app(app)
     migrate.init_app(app, db)
@@ -93,6 +96,7 @@ def create_app(config_class=None):
         from app.db_schema import ensure_schema
 
         ensure_schema(app)
+        inspector = inspect(db.engine)
 
         if _startup_schema_ready(inspector):
             seed_rate_tiers()
@@ -112,9 +116,22 @@ def create_app(config_class=None):
             )
 
     from app.cli import register_cli
+    from app.services.email_outbox_service import (
+        kick_email_outbox_processor,
+        register_email_outbox_hooks,
+        start_email_outbox_poller,
+    )
 
     register_cli(app)
     _register_error_handlers(app)
+    register_email_outbox_hooks(app)
+
+    with app.app_context():
+        try:
+            kick_email_outbox_processor(app)
+        except Exception:
+            app.logger.exception("Failed to recover pending status emails on startup")
+    start_email_outbox_poller(app)
 
     return app
 

@@ -8,6 +8,7 @@ from app.services.unidentified_service import ensure_unidentified_holder
 def register_cli(app) -> None:
     app.cli.add_command(clear_test_data_command)
     app.cli.add_command(process_scheduled_broadcasts_command)
+    app.cli.add_command(process_email_outbox_command)
 
 
 @click.command("clear-test-data")
@@ -60,3 +61,16 @@ def process_scheduled_broadcasts_command() -> None:
 
     started = process_scheduled_broadcasts()
     click.echo(f"Started {started} scheduled broadcast(s).")
+
+
+@click.command("process-email-outbox")
+@with_appcontext
+def process_email_outbox_command() -> None:
+    """Claim and send pending customer status emails from the durable outbox."""
+    from app.services.email_outbox_service import process_email_outbox
+
+    result = process_email_outbox()
+    click.echo(
+        f"Processed {result['processed']} outbox job(s): "
+        f"{result['sent']} sent, {result['failed']} failed or retrying."
+    )

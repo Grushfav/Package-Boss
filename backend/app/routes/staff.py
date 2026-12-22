@@ -481,28 +481,32 @@ def release_from_customs():
     if not isinstance(items, list) or not items:
         return jsonify({"error": "items must be a non-empty array"}), 400
 
-    released, failed = release_packages_from_customs(items, note=note)
+    released, failed, snapshots = release_packages_from_customs(items, note=note)
+    package_payload = [warehouse_package_to_dict(p) for p in released]
 
     actor = get_user_from_jwt()
     if actor:
-        for package in released:
+        for snapshot in snapshots:
             log_package_action(
                 actor,
                 ACTION_PACKAGE_BILLING_UPDATED,
-                str(package.id),
-                f"Released {package.tracking_number} from customs — bill published",
+                snapshot["id"],
+                f"Released {snapshot['tracking_number']} from customs — bill published",
                 metadata={
-                    "tracking_number": package.tracking_number,
+                    "tracking_number": snapshot["tracking_number"],
                     "to_status": "ready_for_pickup",
-                    "total_due_jmd": float(package.total_due_jmd) if package.total_due_jmd else None,
+                    "total_due_jmd": snapshot["total_due_jmd"],
                     "bulk": len(items) > 1,
                 },
+                commit=False,
             )
+        if snapshots:
+            db.session.commit()
 
     return jsonify(
         {
             "released": len(released),
-            "packages": [warehouse_package_to_dict(p) for p in released],
+            "packages": package_payload,
             "failed": failed,
         }
     )
@@ -611,7 +615,10 @@ def bulk_request_invoice():
                     "channels_sent": item.get("channels_sent"),
                     "bulk": True,
                 },
+                commit=False,
             )
+        if sent:
+            db.session.commit()
 
     return jsonify({"sent": len(sent), "results": sent, "failed": failed})
 
@@ -708,20 +715,24 @@ def customer_checkout(shipping_id: str):
         )
         delivered_count = len(updated_packages)
         delivery_failed.extend(status_failures)
-        for package in updated_packages:
+        delivered_snapshots = [
+            {"id": str(package.id), "tracking_number": package.tracking_number}
+            for package in updated_packages
+        ]
+        for snapshot in delivered_snapshots:
             log_package_action(
                 actor,
                 ACTION_PACKAGE_STATUS_UPDATED,
-                str(package.id),
-                f"Marked {package.tracking_number} delivered at checkout",
+                snapshot["id"],
+                f"Marked {snapshot['tracking_number']} delivered at checkout",
                 metadata={
-                    "tracking_number": package.tracking_number,
+                    "tracking_number": snapshot["tracking_number"],
                     "to_status": "delivered",
                     "checkout_id": str(checkout.id),
                 },
                 commit=False,
             )
-        if updated_packages:
+        if delivered_snapshots:
             db.session.commit()
 
         if checkout.delivery_request_id:
@@ -1276,21 +1287,25 @@ def bulk_update_status():
         return jsonify({"error": str(exc)}), 400
 
     if actor:
-        for package in updated:
+        snapshots = [
+            {"id": str(package.id), "tracking_number": package.tracking_number}
+            for package in updated
+        ]
+        for snapshot in snapshots:
             log_package_action(
                 actor,
                 ACTION_PACKAGE_STATUS_UPDATED,
-                str(package.id),
-                f"Bulk update {package.tracking_number} → {STATUS_LABELS.get(status, status)}",
+                snapshot["id"],
+                f"Bulk update {snapshot['tracking_number']} → {STATUS_LABELS.get(status, status)}",
                 metadata={
-                    "tracking_number": package.tracking_number,
+                    "tracking_number": snapshot["tracking_number"],
                     "to_status": status,
                     "note": note,
                     "bulk": True,
                 },
                 commit=False,
             )
-        if updated:
+        if snapshots:
             db.session.commit()
 
     return jsonify(
@@ -1328,6 +1343,8 @@ def update_status(tracking_number: str):
         ), 400
 
     old_status = package.status
+    package_id = str(package.id)
+    tracking_number_snapshot = package.tracking_number
     actor = get_user_from_jwt()
     if actor:
         try:
@@ -1341,10 +1358,10 @@ def update_status(tracking_number: str):
         log_package_action(
             actor,
             ACTION_PACKAGE_STATUS_UPDATED,
-            str(package.id),
-            f"Updated {package.tracking_number}: {STATUS_LABELS.get(old_status, old_status)} → {STATUS_LABELS.get(status, status)}",
+            package_id,
+            f"Updated {tracking_number_snapshot}: {STATUS_LABELS.get(old_status, old_status)} → {STATUS_LABELS.get(status, status)}",
             metadata={
-                "tracking_number": package.tracking_number,
+                "tracking_number": tracking_number_snapshot,
                 "from_status": old_status,
                 "to_status": status,
                 "note": data.get("note"),
