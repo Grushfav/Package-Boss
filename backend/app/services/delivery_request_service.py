@@ -227,6 +227,25 @@ def _validate_request_packages(customer: User, package_ids: list) -> list[Packag
     return packages
 
 
+def _clear_cancelled_request_package_links(package_ids: list) -> None:
+    """Drop leftover links from cancelled requests so packages can be requested again."""
+    if not package_ids:
+        return
+
+    leftover_links = (
+        DeliveryRequestPackage.query.join(DeliveryRequest)
+        .filter(
+            DeliveryRequestPackage.package_id.in_(package_ids),
+            DeliveryRequest.status == "cancelled",
+        )
+        .all()
+    )
+    for link in leftover_links:
+        db.session.delete(link)
+    if leftover_links:
+        db.session.flush()
+
+
 def create_delivery_request(
     customer: User,
     *,
@@ -270,6 +289,8 @@ def create_delivery_request(
     db.session.add(request)
     db.session.flush()
 
+    _clear_cancelled_request_package_links([package.id for package in packages])
+
     for package in packages:
         db.session.add(
             DeliveryRequestPackage(
@@ -299,13 +320,17 @@ def cancel_delivery_request(request: DeliveryRequest, *, by_customer: bool = Tru
     request.status = "cancelled"
     request.cancelled_at = datetime.utcnow()
 
-    for link in request.package_links:
+    links = list(request.package_links)
+    for link in links:
         package = link.package
         if package:
             if (request.fulfillment_type or "delivery") == "pickup":
                 add_package_event(package, package.status, "Pickup request cancelled")
             else:
                 add_package_event(package, package.status, "Delivery request cancelled")
+
+    for link in links:
+        db.session.delete(link)
 
     db.session.commit()
     return request
