@@ -201,6 +201,8 @@ def send_email_async(**kwargs) -> None:
                 )
             except EmailServiceError as exc:
                 app.logger.error("Async email failed for %s: %s", kwargs.get("to"), exc)
+            except Exception as exc:
+                app.logger.error("Async email failed for %s: %s", kwargs.get("to"), exc)
 
     thread = Thread(target=_run, daemon=False)
     thread.start()
@@ -302,6 +304,7 @@ def send_package_status_email(
     note: str | None = None,
     carrier_tracking: str | None = None,
     shipper_label: str | None = None,
+    async_send: bool = True,
 ) -> None:
     if not _customer_notification_emails_enabled():
         current_app.logger.info(
@@ -371,7 +374,7 @@ def send_package_status_email(
             "trackingNumber": tracking_number,
             "status": status,
         },
-        async_send=True,
+        async_send=async_send,
     )
 
 
@@ -383,6 +386,7 @@ def send_package_status_batch_email(
     *,
     status_label: str | None = None,
     note: str | None = None,
+    async_send: bool = True,
 ) -> None:
     if not packages:
         return
@@ -455,7 +459,7 @@ def send_package_status_batch_email(
             "packageCount": count,
             "trackingNumbers": tracking_numbers,
         },
-        async_send=True,
+        async_send=async_send,
     )
 
 

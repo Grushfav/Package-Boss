@@ -117,32 +117,14 @@ def _notify_package_status_email(package: Package, status: str, note: str | None
         return
 
     try:
-        from app.constants import SHIPPER_LABELS
-        from app.services.email_service import EmailServiceError, send_package_status_email
+        from app.services.package_status_notification_service import (
+            enqueue_customers_of_status_batch,
+        )
 
-        shipper_label = (
-            SHIPPER_LABELS.get(package.shipper, package.shipper) if package.shipper else None
-        )
-        send_package_status_email(
-            customer.email,
-            customer.first_name,
-            package.tracking_number,
-            status,
-            package_id=str(package.id),
-            note=note,
-            carrier_tracking=package.carrier_tracking,
-            shipper_label=shipper_label,
-        )
-    except EmailServiceError as exc:
-        current_app.logger.error(
-            "Status email failed for %s → %s: %s",
-            package.tracking_number,
-            customer.email,
-            exc,
-        )
+        enqueue_customers_of_status_batch([(package, note)], status, verify_status=False)
     except Exception as exc:
-        current_app.logger.warning(
-            "Failed to send status email for %s: %s",
+        current_app.logger.error(
+            "Failed to queue status email for %s: %s",
             package.tracking_number,
             exc,
         )
@@ -779,14 +761,28 @@ def bulk_update_package_status(
             )
 
     if updated:
-        db.session.commit()
         from app.services.package_status_notification_service import (
             schedule_notify_customers_of_status_batch,
         )
 
+        updated_ids = [package.id for package in updated]
         schedule_notify_customers_of_status_batch(notify_entries, status)
+        db.session.commit()
+        updated = _reload_packages_in_order(updated_ids)
 
     return updated, failed
+
+
+def _reload_packages_in_order(package_ids: list) -> list[Package]:
+    if not package_ids:
+        return []
+    packages = (
+        Package.query.options(*_warehouse_list_load_options())
+        .filter(Package.id.in_(package_ids))
+        .all()
+    )
+    by_id = {pkg.id: pkg for pkg in packages}
+    return [by_id[pid] for pid in package_ids if pid in by_id]
 
 
 def update_package_status(package: Package, status: str, note: str | None = None) -> Package:

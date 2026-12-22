@@ -20,6 +20,7 @@ from app.models.user import User
 from app.models.package import Package, PackageEvent, PackagePhoto
 from app.models.bank_transfer_proof import BankTransferProof, BankTransferProofPackage
 from app.models.data_deletion_request import DataDeletionRequest
+from app.models.email_outbox import EmailOutbox
 
 __all__ = [
     "AppSetting",
@@ -47,4 +48,5 @@ __all__ = [
     "AnnouncementRead",
     "AnnouncementRecipient",
     "BroadcastJob",
+    "EmailOutbox",
 ]
