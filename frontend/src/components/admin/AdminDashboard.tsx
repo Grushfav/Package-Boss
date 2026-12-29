@@ -6,6 +6,7 @@ import {
   Megaphone,
   PackageCheck,
   Search,
+  Bike,
   Truck,
   UserCog,
   UserPlus,
@@ -264,8 +265,15 @@ export function AdminDashboard() {
                 <ToolLink
                   to="/warehouse/requests"
                   icon={Truck}
+                  title="Home delivery"
+                  description="Review package delivery requests and manage delivery runs."
+                  accent="green"
+                />
+                <ToolLink
+                  to="/admin/local-delivery"
+                  icon={Bike}
                   title="Local delivery"
-                  description="Review requests and manage delivery runs."
+                  description="Assign clerks and track islandwide pickup jobs."
                   accent="green"
                 />
                 <ToolLink

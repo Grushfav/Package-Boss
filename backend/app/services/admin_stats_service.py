@@ -5,12 +5,14 @@ from sqlalchemy import case, func
 from app.constants import (
     BANK_TRANSFER_PROOF_OPEN_STATUSES,
     DELIVERY_REQUEST_OPEN_STATUSES,
+    LOGISTICS_JOB_OPEN_STATUSES,
     STATUS_LABELS,
     UNIDENTIFIED_HOLDER_SHIPPING_ID,
 )
 from app.extensions import db
 from app.models.bank_transfer_proof import BankTransferProof
 from app.models.delivery_request import DeliveryRequest
+from app.models.logistics_job import LogisticsJob
 from app.models.package import Package
 from app.models.payment import PaymentCheckout
 from app.models.pre_alert import PreAlert
@@ -112,6 +114,25 @@ def get_delivery_request_submission_stats() -> dict:
     }
 
 
+def get_logistics_job_submission_stats() -> dict:
+    today_start = _today_start()
+    week_start = today_start - timedelta(days=7)
+    row = db.session.query(
+        func.count(
+            case((LogisticsJob.status.in_(LOGISTICS_JOB_OPEN_STATUSES), 1))
+        ).label("active"),
+        func.count(case((LogisticsJob.requested_at >= today_start, 1))).label("today"),
+        func.count(case((LogisticsJob.requested_at >= week_start, 1))).label("week"),
+        func.count(LogisticsJob.id).label("total"),
+    ).one()
+    return {
+        "logistics_jobs_active": row.active,
+        "logistics_jobs_today": row.today,
+        "logistics_jobs_7d": row.week,
+        "logistics_jobs_total": row.total,
+    }
+
+
 def get_bank_transfer_proof_submission_stats() -> dict:
     today_start = _today_start()
     week_start = today_start - timedelta(days=7)
@@ -181,6 +202,7 @@ def get_overview() -> dict:
 
     customer_stats = get_customer_signup_stats()
     delivery_request_stats = get_delivery_request_submission_stats()
+    logistics_job_stats = get_logistics_job_submission_stats()
     bank_transfer_proof_stats = get_bank_transfer_proof_submission_stats()
 
     return {
@@ -196,6 +218,7 @@ def get_overview() -> dict:
         "active_clerks": active_clerks,
         **customer_stats,
         **delivery_request_stats,
+        **logistics_job_stats,
         **bank_transfer_proof_stats,
         "revenue_30d_jmd": float(package_stats.revenue or 0),
     }

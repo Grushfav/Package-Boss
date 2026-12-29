@@ -92,6 +92,21 @@ import {
   loadDeliveryRequestDetails,
   markDeliveryRequestInProgress,
 } from '../services/deliveryRequestService.js'
+import {
+  cancelLogisticsJob,
+  completeLogisticsJob,
+  confirmLogisticsDriver,
+  getLogisticsJob,
+  listAllLogisticsJobs,
+  listClerkLogisticsJobs,
+  listLogisticsJobHistory,
+  listLogisticsJobsByStatus,
+  listOpenLogisticsJobs,
+  listPendingLogisticsJobs,
+  markLogisticsJobInTransit,
+  markLogisticsJobPickedUp,
+  serializeJob,
+} from '../services/logisticsJobService.js'
 import { EmailServiceError, sendCheckoutInvoiceEmail } from '../services/emailService.js'
 import { MIN_PACKAGE_SEARCH_QUERY_LEN, searchPackages } from '../services/packageSearchService.js'
 import { findPendingPreAlertsByTracking } from '../services/preAlertService.js'
@@ -2078,6 +2093,148 @@ staffRouter.post(
     try {
       const updated = await rejectTransferProof(proof, actor)
       res.json({ proof: await proofToStaffDict(updated) })
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) })
+    }
+  },
+)
+
+staffRouter.get(
+  '/staff/me/logistics-jobs',
+  permissionRequired(
+    'receive',
+    'activity',
+    'pre_alerts',
+    'status_transit',
+    'status_customs',
+    'status_pickup',
+    'billing',
+    'invoice_request',
+    'directory',
+  ),
+  async (req: AuthRequest, res) => {
+    const actor = getUserFromJwt(req)
+    if (!actor) return res.status(401).json({ error: 'Unauthorized' })
+
+    const status = String(req.query.status ?? 'active').trim().toLowerCase()
+    const jobs = await listClerkLogisticsJobs(actor, status)
+    res.json({
+      logistics_jobs: await Promise.all(jobs.map((job) => serializeJob(job))),
+    })
+  },
+)
+
+staffRouter.get(
+  '/staff/logistics-jobs',
+  permissionRequired('status_pickup', 'billing'),
+  async (req: AuthRequest, res) => {
+    const status = String(req.query.status ?? 'active').trim().toLowerCase()
+    let jobs
+    if (status === 'pending') jobs = await listPendingLogisticsJobs()
+    else if (status === 'active') jobs = await listOpenLogisticsJobs()
+    else if (status === 'all') jobs = await listAllLogisticsJobs()
+    else if (status === 'history') jobs = await listLogisticsJobHistory()
+    else if (status === 'in_progress') jobs = await listLogisticsJobsByStatus('in_transit')
+    else if (status === 'picked_up') jobs = await listLogisticsJobsByStatus('picked_up')
+    else if (status === 'in_transit') jobs = await listLogisticsJobsByStatus('in_transit')
+    else jobs = await listLogisticsJobsByStatus(status)
+
+    res.json({
+      logistics_jobs: await Promise.all(jobs.map((job) => serializeJob(job))),
+    })
+  },
+)
+
+staffRouter.post(
+  '/staff/logistics-jobs/:jobId/confirm-driver',
+  permissionRequired('status_pickup', 'billing'),
+  async (req: AuthRequest, res) => {
+    const job = await getLogisticsJob(routeParam(req.params.jobId))
+    if (!job) return res.status(404).json({ error: 'Local delivery request not found' })
+
+    const actor = getUserFromJwt(req)
+    if (!actor) return res.status(401).json({ error: 'Unauthorized' })
+
+    const data = req.body ?? {}
+    try {
+      const updated = await confirmLogisticsDriver(job, actor, {
+        driverName: data.driver_name || '',
+        driverContactNumber: data.driver_contact_number || '',
+      })
+      res.json({ logistics_job: await serializeJob(updated) })
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) })
+    }
+  },
+)
+
+staffRouter.post(
+  '/staff/logistics-jobs/:jobId/picked-up',
+  permissionRequired('status_pickup', 'billing'),
+  async (req: AuthRequest, res) => {
+    const job = await getLogisticsJob(routeParam(req.params.jobId))
+    if (!job) return res.status(404).json({ error: 'Local delivery request not found' })
+
+    const actor = getUserFromJwt(req)
+    if (!actor) return res.status(401).json({ error: 'Unauthorized' })
+
+    try {
+      const updated = await markLogisticsJobPickedUp(job, actor)
+      res.json({ logistics_job: await serializeJob(updated) })
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) })
+    }
+  },
+)
+
+staffRouter.post(
+  '/staff/logistics-jobs/:jobId/in-transit',
+  permissionRequired('status_pickup', 'billing'),
+  async (req: AuthRequest, res) => {
+    const job = await getLogisticsJob(routeParam(req.params.jobId))
+    if (!job) return res.status(404).json({ error: 'Local delivery request not found' })
+
+    const actor = getUserFromJwt(req)
+    if (!actor) return res.status(401).json({ error: 'Unauthorized' })
+
+    try {
+      const updated = await markLogisticsJobInTransit(job, actor)
+      res.json({ logistics_job: await serializeJob(updated) })
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) })
+    }
+  },
+)
+
+staffRouter.post(
+  '/staff/logistics-jobs/:jobId/complete',
+  permissionRequired('status_pickup', 'billing'),
+  async (req: AuthRequest, res) => {
+    const job = await getLogisticsJob(routeParam(req.params.jobId))
+    if (!job) return res.status(404).json({ error: 'Local delivery request not found' })
+
+    const actor = getUserFromJwt(req)
+    if (!actor) return res.status(401).json({ error: 'Unauthorized' })
+
+    try {
+      const updated = await completeLogisticsJob(job, actor)
+      res.json({ logistics_job: await serializeJob(updated) })
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) })
+    }
+  },
+)
+
+staffRouter.post(
+  '/staff/logistics-jobs/:jobId/cancel',
+  permissionRequired('status_pickup', 'billing'),
+  async (req: AuthRequest, res) => {
+    const job = await getLogisticsJob(routeParam(req.params.jobId))
+    if (!job) return res.status(404).json({ error: 'Local delivery request not found' })
+
+    try {
+      const updated = await cancelLogisticsJob(job, { byCustomer: false })
+      res.json({ logistics_job: await serializeJob(updated) })
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : String(err) })
     }

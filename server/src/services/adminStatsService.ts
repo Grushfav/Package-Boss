@@ -2,6 +2,7 @@ import { and, count, desc, eq, gte, inArray, isNotNull, ne, sql } from 'drizzle-
 import {
   BANK_TRANSFER_PROOF_OPEN_STATUSES,
   DELIVERY_REQUEST_OPEN_STATUSES,
+  LOGISTICS_JOB_OPEN_STATUSES,
   STATUS_LABELS,
   UNIDENTIFIED_HOLDER_SHIPPING_ID,
 } from '../constants.js'
@@ -10,6 +11,7 @@ import { utcIsoformat } from '../lib/dates.js'
 import {
   bankTransferProofs,
   deliveryRequests,
+  logisticsJobs,
   packages,
   paymentCheckouts,
   preAlerts,
@@ -120,6 +122,36 @@ export async function getDeliveryRequestSubmissionStats() {
   }
 }
 
+export async function getLogisticsJobSubmissionStats() {
+  const now = utcNow()
+  const todayStart = startOfDay(now)
+  const weekStart = new Date(todayStart.getTime() - 7 * 24 * 60 * 60 * 1000)
+
+  const [active] = await db
+    .select({ value: count() })
+    .from(logisticsJobs)
+    .where(inArray(logisticsJobs.status, [...LOGISTICS_JOB_OPEN_STATUSES]))
+
+  const [today] = await db
+    .select({ value: count() })
+    .from(logisticsJobs)
+    .where(gte(logisticsJobs.requestedAt, todayStart))
+
+  const [week] = await db
+    .select({ value: count() })
+    .from(logisticsJobs)
+    .where(gte(logisticsJobs.requestedAt, weekStart))
+
+  const [total] = await db.select({ value: count() }).from(logisticsJobs)
+
+  return {
+    logistics_jobs_active: active?.value ?? 0,
+    logistics_jobs_today: today?.value ?? 0,
+    logistics_jobs_7d: week?.value ?? 0,
+    logistics_jobs_total: total?.value ?? 0,
+  }
+}
+
 export async function getBankTransferProofSubmissionStats() {
   const now = utcNow()
   const todayStart = startOfDay(now)
@@ -175,12 +207,14 @@ export async function getOverview() {
     [activeClerks],
     customerStats,
     deliveryRequestStats,
+    logisticsJobStats,
     bankTransferProofStats,
   ] = await Promise.all([
     db.select({ value: count() }).from(preAlerts).where(eq(preAlerts.status, 'pending')),
     db.select({ value: count() }).from(users).where(and(eq(users.role, 'clerk'), eq(users.isActive, true))),
     getCustomerSignupStats(),
     getDeliveryRequestSubmissionStats(),
+    getLogisticsJobSubmissionStats(),
     getBankTransferProofSubmissionStats(),
   ])
 
@@ -197,6 +231,7 @@ export async function getOverview() {
     active_clerks: activeClerks?.value ?? 0,
     ...customerStats,
     ...deliveryRequestStats,
+    ...logisticsJobStats,
     ...bankTransferProofStats,
     revenue_30d_jmd: parseFloat(packageStats?.revenue ?? '0'),
   }

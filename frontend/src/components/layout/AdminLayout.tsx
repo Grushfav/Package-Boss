@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  Bike,
   FileText,
   LayoutDashboard,
   Megaphone,
@@ -43,6 +44,10 @@ export function AdminLayout() {
             </NavLink>
             <NavLink to="/warehouse/requests" className={navClass}>
               <Truck className="h-4 w-4" />
+              Home delivery
+            </NavLink>
+            <NavLink to="/admin/local-delivery" className={navClass}>
+              <Bike className="h-4 w-4" />
               Local delivery
             </NavLink>
             <NavLink to="/admin/invoices" className={navClass}>

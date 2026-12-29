@@ -38,6 +38,17 @@ import {
   updateAnnouncement,
 } from '../services/announcementService.js'
 import { normalizePhone } from '../services/authService.js'
+import {
+  assignLogisticsClerk,
+  getLogisticsJob,
+  listAllLogisticsJobs,
+  listLogisticsJobHistory,
+  listLogisticsJobsByStatus,
+  listOpenLogisticsJobs,
+  listPendingLogisticsJobs,
+  rejectLogisticsJob,
+  serializeJob,
+} from '../services/logisticsJobService.js'
 import { normalizeClerkPermissions } from '../services/clerkPermissionService.js'
 import { EmailServiceError, sendClerkInviteEmail } from '../services/emailService.js'
 import {
@@ -488,3 +499,56 @@ adminRouter.get('/admin/invoices', requireAdmin, async (req, res) => {
   })
   return res.json(payload)
 })
+
+adminRouter.get('/admin/logistics-jobs', requireAdmin, async (req: AuthRequest, res) => {
+  const status = String(req.query.status ?? 'active').trim().toLowerCase()
+  let jobs
+  if (status === 'pending') jobs = await listPendingLogisticsJobs()
+  else if (status === 'active') jobs = await listOpenLogisticsJobs()
+  else if (status === 'all') jobs = await listAllLogisticsJobs()
+  else if (status === 'history') jobs = await listLogisticsJobHistory()
+  else jobs = await listLogisticsJobsByStatus(status)
+
+  res.json({
+    logistics_jobs: await Promise.all(jobs.map((job) => serializeJob(job))),
+  })
+})
+
+adminRouter.post(
+  '/admin/logistics-jobs/:jobId/assign-clerk',
+  requireAdmin,
+  async (req: AuthRequest, res) => {
+    const jobId = String(req.params.jobId)
+    const job = await getLogisticsJob(jobId)
+    if (!job) return sendError(res, 'Local delivery request not found', 404)
+
+    const data = req.body ?? {}
+    const clerkId = data.clerk_id
+    if (!clerkId) return sendError(res, 'clerk_id is required')
+
+    try {
+      const updated = await assignLogisticsClerk(job, req.user!, { clerkId })
+      res.json({ logistics_job: await serializeJob(updated) })
+    } catch (err) {
+      return sendError(res, err instanceof Error ? err.message : String(err))
+    }
+  },
+)
+
+adminRouter.post(
+  '/admin/logistics-jobs/:jobId/reject',
+  requireAdmin,
+  async (req: AuthRequest, res) => {
+    const jobId = String(req.params.jobId)
+    const job = await getLogisticsJob(jobId)
+    if (!job) return sendError(res, 'Local delivery request not found', 404)
+
+    const data = req.body ?? {}
+    try {
+      const updated = await rejectLogisticsJob(job, req.user!, { reason: data.reason })
+      res.json({ logistics_job: await serializeJob(updated) })
+    } catch (err) {
+      return sendError(res, err instanceof Error ? err.message : String(err))
+    }
+  },
+)

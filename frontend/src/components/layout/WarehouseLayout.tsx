@@ -1,6 +1,7 @@
 import {
   Activity,
   Bell,
+  Bike,
   ChevronLeft,
   Inbox,
   LayoutDashboard,
@@ -55,6 +56,13 @@ function WarehouseShell() {
   }[] = [
     { to: '/warehouse', end: true, icon: LayoutDashboard, label: 'Floor', permission: 'receive' },
     { to: '/warehouse/receive', icon: PackagePlus, label: 'Receive', permission: 'receive' },
+    {
+      to: '/warehouse/local-delivery',
+      icon: Bike,
+      label: 'Local delivery',
+      mobileLabel: 'Local',
+      permission: 'receive',
+    },
     { to: '/warehouse/customers', icon: Users, label: 'Directory', permission: 'directory' },
     {
       to: '/warehouse/status',
