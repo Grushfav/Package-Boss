@@ -1,4 +1,4 @@
-"""Add users.clerk_permissions, is_active, and must_set_password."""
+"""Add users.clerk_permissions, is_active, and must_set_password.
 
 Revision ID: d6f7a8b9c0d1
 Revises: c5d6e7f8a9b0
