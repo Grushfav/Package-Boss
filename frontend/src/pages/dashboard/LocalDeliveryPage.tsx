@@ -1,6 +1,6 @@
 import { Check, MapPin } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { getErrorMessage } from '../../api/client'
 import { fetchCommerce } from '../../api/commerce'
 import {
@@ -14,19 +14,24 @@ import {
 } from '../../api/deliveries'
 import { fetchSavedCards, type SavedCard } from '../../api/payments'
 import { reversePlace, searchPlaces, placeLabel, type GeoResult } from '../../api/geo'
+import { ConfirmDialog } from '../../components/delivery/ConfirmDialog'
+import { StatusBadge } from '../../components/delivery/StatusBadge'
 import { DeliveryMap } from '../../components/maps/DeliveryMap'
+import {
+  DELIVERY_NOTES_LABEL,
+  formatJmdFromCents,
+  speedLabel,
+  statusMeta,
+  vehicleLabel,
+} from '../../lib/deliveryUi'
 
 const STEPS = ['Item', 'Pickup', 'Drop-off']
 const ITEM_TYPES = ['documents', 'food', 'electronics', 'clothing', 'hardware', 'other']
 const SPEEDS = [
-  { id: 'immediate', label: 'Immediate' },
-  { id: 'same_day', label: 'Same day' },
-  { id: 'scheduled', label: 'Scheduled' },
+  { id: 'immediate', label: 'Immediate', hint: 'A driver is requested now.' },
+  { id: 'same_day', label: 'Same day', hint: 'Delivered later today.' },
+  { id: 'scheduled', label: 'Scheduled', hint: 'Choose a pickup time.' },
 ]
-
-function money(cents: number) {
-  return `J$${(cents / 100).toLocaleString(undefined, { maximumFractionDigits: 0 })}`
-}
 
 interface StopState {
   label: string
@@ -39,14 +44,15 @@ interface StopState {
 const emptyStop = (label: string): StopState => ({ label, line: '', parish: '', lat: null, lng: null })
 
 export function LocalDeliveryPage() {
-  const navigate = useNavigate()
   const [enabled, setEnabled] = useState(true)
+  const [jobs, setJobs] = useState<DeliveryJob[]>([])
+  const [booking, setBooking] = useState(false)
   const [step, setStep] = useState(0)
-  const [itemType, setItemType] = useState('other')
+  const [itemType, setItemType] = useState('documents')
   const [packageCount, setPackageCount] = useState(1)
   const [isBulky, setIsBulky] = useState(false)
   const [vehicle, setVehicle] = useState('bike')
-  const [speed, setSpeed] = useState('immediate')
+  const [speed, setSpeed] = useState('same_day')
   const [scheduledFor, setScheduledFor] = useState('')
   const [notes, setNotes] = useState('')
   const [photoKey, setPhotoKey] = useState('')
@@ -59,33 +65,35 @@ export function LocalDeliveryPage() {
   const [quote, setQuote] = useState<DeliveryQuote | null>(null)
   const [cards, setCards] = useState<SavedCard[]>([])
   const [cardId, setCardId] = useState('')
-  const [job, setJob] = useState<DeliveryJob | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [confirmOpen, setConfirmOpen] = useState(false)
 
   useEffect(() => {
-    void fetchCommerce()
-      .then((summary) => setEnabled(summary.local_delivery_enabled))
-      .catch(() => {})
-    void fetchMyDeliveries()
-      .then((rows) => {
-        const active = rows.find((row) => !['completed', 'cancelled'].includes(row.status))
-        if (active) setJob(active)
+    void Promise.all([fetchCommerce(), fetchMyDeliveries(), fetchSavedCards().catch(() => [] as SavedCard[])])
+      .then(([summary, deliveries, saved]) => {
+        setEnabled(summary.local_delivery_enabled)
+        setJobs(deliveries)
+        setCards(saved)
+        if (saved[0]) setCardId(saved[0].id)
+        if (deliveries.every((job) => ['completed', 'cancelled'].includes(job.status))) setBooking(true)
       })
-      .catch(() => {})
-    void fetchSavedCards()
-      .then((rows) => {
-        setCards(rows)
-        if (rows[0]) setCardId(rows[0].id)
-      })
-      .catch(() => {})
+      .catch((err) => setError(getErrorMessage(err)))
+      .finally(() => setLoading(false))
   }, [])
 
+  const activeJobs = jobs.filter((job) => !['completed', 'cancelled'].includes(job.status))
+  const pastJobs = jobs.filter((job) => ['completed', 'cancelled'].includes(job.status))
   const currentStop = step === 1 ? pickup : dropoff
   const setCurrentStop = step === 1 ? setPickup : setDropoff
 
   async function runSearch() {
     setError('')
+    if (query.trim().length < 2) {
+      setError('Enter at least two characters to search.')
+      return
+    }
     try {
       setResults(await searchPlaces(query))
     } catch (err) {
@@ -140,11 +148,11 @@ export function LocalDeliveryPage() {
   async function goNext() {
     setError('')
     if (step === 1 && (pickup.lat == null || pickup.lng == null || pickup.line.trim().length < 3)) {
-      setError('Choose a pickup pin on the map.')
+      setError('Search for the pickup or drop a pin on the map.')
       return
     }
     if (step === 2 && (dropoff.lat == null || dropoff.lng == null || dropoff.line.trim().length < 3)) {
-      setError('Choose a drop-off pin on the map.')
+      setError('Search for the drop-off or drop a pin on the map.')
       return
     }
     if (step === 2 && speed === 'scheduled' && !scheduledFor) {
@@ -211,7 +219,10 @@ export function LocalDeliveryPage() {
         recipient_user_id: recipient?.user_id,
         saved_card_id: cardId,
       })
-      setJob(created)
+      setJobs((prev) => [created, ...prev])
+      setQuote(null)
+      setBooking(false)
+      setConfirmOpen(false)
     } catch (err) {
       setError(getErrorMessage(err))
     } finally {
@@ -226,38 +237,15 @@ export function LocalDeliveryPage() {
     return list
   }, [pickup, dropoff])
 
-  if (!enabled && !job) {
-    return (
-      <div className="mx-auto max-w-lg space-y-4">
-        <h2 className="text-lg font-bold uppercase tracking-wide">Local delivery</h2>
-        <p className="rounded-xl border border-border bg-card px-4 py-6 text-sm text-muted">
-          Local delivery is turned off right now.
-        </p>
-      </div>
-    )
-  }
+  if (loading) return <p className="text-sm text-muted">Loading local delivery…</p>
 
-  if (job) {
+  if (!enabled && activeJobs.length === 0) {
     return (
       <div className="mx-auto max-w-lg space-y-4">
-        <p className="text-xs font-semibold uppercase tracking-wider text-boss-gold">{job.reference}</p>
-        <h2 className="text-2xl font-black">Track delivery</h2>
-        <p className="text-sm text-muted">{job.status.replaceAll('_', ' ')}</p>
-        {job.pod_code && (
-          <p className="rounded-xl border border-boss-gold/40 bg-boss-gold/10 px-4 py-3 text-sm font-bold">
-            POD code {job.pod_code}
-          </p>
-        )}
-        <Link to={`/dashboard/local-delivery/${job.id}`} className="inline-block text-sm font-semibold text-boss-gold">
-          Open live tracking →
-        </Link>
-        <button
-          type="button"
-          onClick={() => navigate('/dashboard')}
-          className="rounded-full bg-boss-gold px-4 py-3 text-sm font-bold text-black"
-        >
-          Back to dashboard
-        </button>
+        <h2 className="text-2xl font-black">Local delivery</h2>
+        <p className="rounded-2xl border border-border bg-card px-4 py-6 text-sm text-muted">
+          Local delivery is turned off right now. Check back later or contact Package Boss.
+        </p>
       </div>
     )
   }
@@ -265,64 +253,145 @@ export function LocalDeliveryPage() {
   if (quote) {
     return (
       <div className="mx-auto max-w-lg space-y-4">
-        <h2 className="text-xl font-black">Review and authorize</h2>
-        {error && <p className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-400">{error}</p>}
-        <div className="space-y-2 rounded-xl border border-border bg-card p-4 text-sm">
-          <p>{pickup.line}</p>
-          <p>{dropoff.line}</p>
+        <h2 className="text-2xl font-black">Review and authorize</h2>
+        {error && <p className="rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-300">{error}</p>}
+        <div className="space-y-2 rounded-2xl border border-border bg-card p-4 text-sm">
+          <p className="font-semibold">{pickup.line}</p>
+          <p className="text-muted">to {dropoff.line}</p>
+          <p className="text-muted">
+            {vehicleLabel(vehicle)} · {speedLabel(speed)}
+            {isBulky ? ' · Bulky' : ''}
+          </p>
           {recipient && (
             <p className="text-muted">
               Recipient {recipient.display_name} · {recipient.parish}
             </p>
           )}
-          <p className="font-black">{money(quote.estimated_amount_cents)}</p>
-          <p className="text-xs text-muted">Card hold {money(quote.authorized_amount_cents)} until delivery is captured.</p>
+          <p className="text-3xl font-black">{formatJmdFromCents(quote.estimated_amount_cents)}</p>
+          <p className="text-sm text-muted">
+            Card hold {formatJmdFromCents(quote.authorized_amount_cents)} until the delivery is captured.
+          </p>
         </div>
         {cards.length === 0 ? (
-          <Link to="/dashboard/pay" className="text-sm font-semibold text-boss-gold">
-            Save a card before booking →
+          <Link to="/dashboard/pay" className="inline-flex min-h-11 items-center text-sm font-semibold text-boss-gold">
+            Save a card before booking
           </Link>
         ) : (
-          <select
-            value={cardId}
-            onChange={(event) => setCardId(event.target.value)}
-            className="w-full rounded-xl border border-border bg-card px-3 py-2 text-sm"
-          >
-            {cards.map((card) => (
-              <option key={card.id} value={card.id}>
-                {(card.brand || 'Card').toUpperCase()} ···· {card.last_four}
-              </option>
-            ))}
-          </select>
+          <label className="block text-sm">
+            Card
+            <select
+              value={cardId}
+              onChange={(event) => setCardId(event.target.value)}
+              className="mt-1 min-h-11 w-full rounded-xl border border-border bg-card px-3 text-base"
+            >
+              {cards.map((card) => (
+                <option key={card.id} value={card.id}>
+                  {(card.brand || 'Card').toUpperCase()} ···· {card.last_four}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
         <div className="flex justify-between gap-3">
-          <button type="button" onClick={() => setQuote(null)} className="rounded-full border border-border px-4 py-2 text-sm">
+          <button type="button" onClick={() => setQuote(null)} className="min-h-11 rounded-xl border border-border px-4 text-sm">
             Back
           </button>
           <button
             type="button"
-            disabled={busy}
-            onClick={() => void confirm()}
-            className="rounded-full bg-boss-gold px-5 py-2 text-sm font-bold text-black disabled:opacity-60"
+            disabled={busy || !cardId}
+            onClick={() => setConfirmOpen(true)}
+            className="min-h-11 rounded-xl bg-boss-gold px-5 text-sm font-bold text-black disabled:opacity-60"
           >
-            {busy ? 'Authorizing…' : 'Authorize hold'}
+            Authorize hold
           </button>
         </div>
+        <ConfirmDialog
+          open={confirmOpen}
+          title="Authorize this delivery?"
+          body={`We will place a card hold of ${formatJmdFromCents(quote.authorized_amount_cents)}. The final fare is captured after delivery.`}
+          confirmLabel="Authorize"
+          busy={busy}
+          onClose={() => setConfirmOpen(false)}
+          onConfirm={() => void confirm()}
+        />
+      </div>
+    )
+  }
+
+  if (!booking) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-5">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-2xl font-black">Local delivery</h2>
+            <p className="mt-1 text-sm text-muted">Track active trips or book a pickup anywhere in Jamaica.</p>
+          </div>
+          {enabled && (
+            <button type="button" onClick={() => setBooking(true)} className="min-h-11 rounded-xl bg-boss-gold px-4 text-sm font-bold text-black">
+              Book a delivery
+            </button>
+          )}
+        </div>
+        {error && <p className="rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-300">{error}</p>}
+        {activeJobs.length === 0 ? (
+          <p className="rounded-2xl border border-border bg-card px-4 py-8 text-sm text-muted">No active deliveries.</p>
+        ) : (
+          <ul className="space-y-3">
+            {activeJobs.map((job) => (
+              <li key={job.id} className="rounded-2xl border border-border bg-card p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-black">{job.reference}</p>
+                  <StatusBadge status={job.status} />
+                </div>
+                <p className="mt-2 text-sm text-muted">
+                  {job.pickup_line} → {job.dropoff_line}
+                </p>
+                <p className="mt-2 text-sm">{statusMeta(job.status).next}</p>
+                <Link to={`/dashboard/local-delivery/${job.id}`} className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-boss-gold">
+                  Open live tracking
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+        {pastJobs.length > 0 && (
+          <section>
+            <h3 className="font-bold">Recent deliveries</h3>
+            <ul className="mt-2 space-y-2">
+              {pastJobs.slice(0, 5).map((job) => (
+                <li key={job.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-3 py-2 text-sm">
+                  <span>{job.reference}</span>
+                  <StatusBadge status={job.status} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
     )
   }
 
   return (
     <div className="mx-auto max-w-3xl">
-      <h2 className="mb-4 text-lg font-bold uppercase tracking-wide">Local delivery</h2>
-      <ol className="mb-6 flex gap-2">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h2 className="text-2xl font-black">Book local delivery</h2>
+        {activeJobs.length > 0 && (
+          <button type="button" onClick={() => setBooking(false)} className="min-h-11 text-sm font-semibold text-boss-gold">
+            View active trips
+          </button>
+        )}
+      </div>
+      <ol className="mb-6 grid grid-cols-3 gap-2">
         {STEPS.map((label, index) => (
-          <li key={label} className={`flex-1 rounded-full px-3 py-1 text-center text-xs font-bold ${index === step ? 'bg-boss-gold text-black' : 'bg-card text-muted'}`}>
-            {label}
+          <li
+            key={label}
+            className={`rounded-xl px-3 py-2 text-center text-sm font-bold ${index === step ? 'bg-boss-gold text-black' : 'bg-card text-muted'}`}
+          >
+            {index + 1}. {label}
           </li>
         ))}
       </ol>
-      {error && <p className="mb-4 rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-400">{error}</p>}
+      {error && <p className="mb-4 rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-300">{error}</p>}
 
       {step === 0 && (
         <section className="space-y-4">
@@ -332,7 +401,7 @@ export function LocalDeliveryPage() {
                 key={type}
                 type="button"
                 onClick={() => setItemType(type)}
-                className={`rounded-xl border px-3 py-3 text-sm capitalize ${itemType === type ? 'border-boss-gold bg-boss-gold/10' : 'border-border bg-card'}`}
+                className={`min-h-12 rounded-xl border px-3 text-sm capitalize ${itemType === type ? 'border-boss-gold bg-boss-gold/10' : 'border-border bg-card'}`}
               >
                 {type}
               </button>
@@ -345,11 +414,11 @@ export function LocalDeliveryPage() {
               min={1}
               value={packageCount}
               onChange={(event) => setPackageCount(Number(event.target.value) || 1)}
-              className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-2"
+              className="mt-1 min-h-11 w-full rounded-xl border border-border bg-card px-3 text-base"
             />
           </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={isBulky} onChange={(event) => setIsBulky(event.target.checked)} />
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <input type="checkbox" checked={isBulky} onChange={(event) => setIsBulky(event.target.checked)} className="h-5 w-5 accent-boss-gold" />
             Bulky item
           </label>
           <div className="grid grid-cols-3 gap-2">
@@ -358,21 +427,22 @@ export function LocalDeliveryPage() {
                 key={tier}
                 type="button"
                 onClick={() => setVehicle(tier)}
-                className={`rounded-xl border px-3 py-3 text-sm ${vehicle === tier ? 'border-boss-gold bg-boss-gold/10' : 'border-border bg-card'}`}
+                className={`min-h-12 rounded-xl border px-3 text-sm ${vehicle === tier ? 'border-boss-gold bg-boss-gold/10' : 'border-border bg-card'}`}
               >
-                {tier.replace('_', '/')}
+                {vehicleLabel(tier)}
               </button>
             ))}
           </div>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid gap-2 sm:grid-cols-3">
             {SPEEDS.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => setSpeed(item.id)}
-                className={`rounded-xl border px-3 py-3 text-sm ${speed === item.id ? 'border-boss-gold bg-boss-gold/10' : 'border-border bg-card'}`}
+                className={`min-h-16 rounded-xl border px-3 py-2 text-left text-sm ${speed === item.id ? 'border-boss-gold bg-boss-gold/10' : 'border-border bg-card'}`}
               >
-                {item.label}
+                <span className="block font-bold">{item.label}</span>
+                <span className="text-xs text-muted">{item.hint}</span>
               </button>
             ))}
           </div>
@@ -383,32 +453,41 @@ export function LocalDeliveryPage() {
                 type="datetime-local"
                 value={scheduledFor}
                 onChange={(event) => setScheduledFor(event.target.value)}
-                className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-2"
+                className="mt-1 min-h-11 w-full rounded-xl border border-border bg-card px-3 text-base"
               />
             </label>
           )}
-          <textarea
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-            placeholder="Notes for the driver"
-            className="w-full rounded-xl border border-border bg-card px-3 py-2 text-sm"
-          />
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              if (!file) return
-              void uploadDeliveryFile(file, 'package_photo')
-                .then(setPhotoKey)
-                .catch((err) => setError(getErrorMessage(err)))
-            }}
-          />
+          <label className="block text-sm">
+            {DELIVERY_NOTES_LABEL}
+            <textarea
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+              placeholder="Gate code, landmark, or who should receive the package"
+              className="mt-1 min-h-24 w-full rounded-xl border border-border bg-card px-3 py-2 text-base"
+            />
+          </label>
+          <label className="block text-sm">
+            Package photo
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="mt-1 block w-full text-sm"
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                if (!file) return
+                void uploadDeliveryFile(file, 'package_photo')
+                  .then(setPhotoKey)
+                  .catch((err) => setError(getErrorMessage(err)))
+              }}
+            />
+            {photoKey && <span className="mt-1 block text-xs text-boss-green">Photo attached.</span>}
+          </label>
         </section>
       )}
 
       {step > 0 && (
         <section className="space-y-3">
+          <p className="text-sm text-muted">Search for a place, or tap the map to drop a pin.</p>
           <DeliveryMap
             className="h-72"
             interactive
@@ -423,10 +502,11 @@ export function LocalDeliveryPage() {
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search a place, then drop the pin"
-              className="flex-1 rounded-xl border border-border bg-card px-3 py-2 text-sm"
+              placeholder="Search a place"
+              aria-label="Search a place"
+              className="min-h-11 flex-1 rounded-xl border border-border bg-card px-3 text-base"
             />
-            <button type="button" onClick={() => void runSearch()} className="rounded-xl bg-boss-gold px-3 text-sm font-bold text-black">
+            <button type="button" onClick={() => void runSearch()} className="min-h-11 rounded-xl bg-boss-gold px-4 text-sm font-bold text-black">
               Search
             </button>
           </div>
@@ -435,18 +515,20 @@ export function LocalDeliveryPage() {
               key={`${place.latitude}-${place.longitude}-${place.name}`}
               type="button"
               onClick={() => applyResult(place)}
-              className="flex w-full items-start gap-2 rounded-xl border border-border bg-card px-3 py-2 text-left text-sm"
+              className="flex min-h-11 w-full items-start gap-2 rounded-xl border border-border bg-card px-3 py-2 text-left text-sm"
             >
               <MapPin className="mt-0.5 h-4 w-4 text-boss-gold" />
               {placeLabel(place)}
             </button>
           ))}
-          <input
-            value={currentStop.line}
-            onChange={(event) => setCurrentStop((prev) => ({ ...prev, line: event.target.value }))}
-            placeholder="Address label"
-            className="w-full rounded-xl border border-border bg-card px-3 py-2 text-sm"
-          />
+          <label className="block text-sm">
+            Address
+            <input
+              value={currentStop.line}
+              onChange={(event) => setCurrentStop((prev) => ({ ...prev, line: event.target.value }))}
+              className="mt-1 min-h-11 w-full rounded-xl border border-border bg-card px-3 text-base"
+            />
+          </label>
           {step === 2 && (
             <div className="space-y-2">
               <div className="flex gap-2">
@@ -454,9 +536,10 @@ export function LocalDeliveryPage() {
                   value={bossId}
                   onChange={(event) => setBossId(event.target.value)}
                   placeholder="Recipient Boss ID (optional)"
-                  className="flex-1 rounded-xl border border-border bg-card px-3 py-2 text-sm"
+                  aria-label="Recipient Boss ID"
+                  className="min-h-11 flex-1 rounded-xl border border-border bg-card px-3 text-base"
                 />
-                <button type="button" onClick={() => void lookupRecipient()} className="rounded-xl border border-border px-3 text-sm">
+                <button type="button" onClick={() => void lookupRecipient()} className="min-h-11 rounded-xl border border-border px-3 text-sm">
                   Look up
                 </button>
               </div>
@@ -474,8 +557,8 @@ export function LocalDeliveryPage() {
       <div className="mt-6 flex justify-between">
         <button
           type="button"
-          onClick={() => (step === 0 ? navigate('/dashboard') : setStep((value) => value - 1))}
-          className="rounded-full border border-border px-4 py-2 text-sm"
+          onClick={() => (step === 0 ? setBooking(false) : setStep((value) => value - 1))}
+          className="min-h-11 rounded-xl border border-border px-4 text-sm"
         >
           Back
         </button>
@@ -483,9 +566,9 @@ export function LocalDeliveryPage() {
           type="button"
           disabled={busy}
           onClick={() => void goNext()}
-          className="rounded-full bg-boss-gold px-5 py-2 text-sm font-bold text-black"
+          className="min-h-11 rounded-xl bg-boss-gold px-5 text-sm font-bold text-black"
         >
-          {step < 2 ? 'Continue' : busy ? 'Quoting…' : 'Get quote'}
+          {step < 2 ? 'Continue' : busy ? 'Getting quote…' : 'Get quote'}
         </button>
       </div>
     </div>

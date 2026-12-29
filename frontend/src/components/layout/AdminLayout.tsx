@@ -20,7 +20,7 @@ const navClass = ({ isActive }: { isActive: boolean }) =>
 
 export function AdminLayout() {
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col">
+    <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col">
       <div className="border-b border-border px-4 py-3">
         <nav
           className="flex gap-1 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"

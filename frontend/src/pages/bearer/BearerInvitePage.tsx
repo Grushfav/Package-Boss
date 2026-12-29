@@ -34,7 +34,7 @@ export function BearerInvitePage() {
 
   return (
     <div className="mx-auto max-w-md px-4 py-12">
-      <h1 className="text-2xl font-black">Join {preview?.org_name ?? 'fleet'}</h1>
+      <h1 className="text-2xl font-black">Join {preview?.org_name ?? 'the fleet'} as a driver</h1>
       {preview && (
         <p className="mt-2 text-sm text-muted">
           {preview.name} · {preview.email}

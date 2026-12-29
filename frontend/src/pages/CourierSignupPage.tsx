@@ -81,8 +81,8 @@ export function CourierSignupPage() {
 
   return (
     <div className="mx-auto max-w-md px-4 py-12">
-      <h1 className="text-2xl font-black">Courier signup</h1>
-      <p className="mt-2 text-sm text-muted">Register your organization, then wait for KYB review.</p>
+      <h1 className="text-2xl font-black">Courier company signup</h1>
+      <p className="mt-2 text-sm text-muted">Register your company, then wait for document review. Drivers join from an invite.</p>
       <form onSubmit={(event) => void submit(event)} className="mt-6 space-y-3">
         {error && <p className="text-sm text-red-400">{error}</p>}
         <Input label="First name" value={form.first_name} onChange={(e) => update('first_name', e.target.value)} required />

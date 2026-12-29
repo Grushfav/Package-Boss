@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   LogOut,
   Package,
+  Truck,
   User,
   Wallet,
 } from 'lucide-react'
@@ -83,6 +84,7 @@ export function CustomerDashboardLayout() {
       shortLabel: 'Packages',
       badge: actionCount,
     },
+    { to: '/dashboard/local-delivery', icon: Truck, label: 'Local delivery', shortLabel: 'Deliver' },
     { to: '/dashboard/wallet', icon: Wallet, label: 'Wallet / Points', shortLabel: 'Wallet' },
     { to: '/dashboard/rates', icon: DollarSign, label: 'Rates', shortLabel: 'Rates' },
     { to: '/dashboard/pay', icon: CreditCard, label: 'Pay online', shortLabel: 'Pay' },
@@ -205,15 +207,15 @@ export function CustomerDashboardLayout() {
         </div>
       </div>
 
-      <nav className="fixed bottom-0 left-0 right-0 z-30 flex justify-center border-t border-border bg-background/95 backdrop-blur lg:hidden">
-        <div className="flex w-full max-w-xl justify-around">
+      <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-border bg-background/95 backdrop-blur lg:hidden">
+        <div className="flex w-full gap-1 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {navItems.map((item) => (
           <NavLink
             key={item.to}
             to={item.to}
             end={item.end}
             className={({ isActive }) =>
-              `relative flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 py-2 text-center text-[10px] font-semibold ${
+              `relative flex min-h-14 min-w-[4.5rem] shrink-0 flex-col items-center justify-center gap-0.5 px-2 py-2 text-center text-[11px] font-semibold ${
                 isActive ? 'text-boss-gold' : 'text-muted'
               }`
             }
