@@ -183,7 +183,7 @@ export function DeliveryMap({
           [Math.min(...lngs), Math.min(...lats)],
           [Math.max(...lngs), Math.max(...lats)],
         ],
-        { padding: 48, maxZoom: 14, duration: 400 },
+        { padding: 64, maxZoom: 14, duration: 400 },
       )
     }
   }, [pins, driver, mapReady])
@@ -192,7 +192,7 @@ export function DeliveryMap({
     <div className={`relative overflow-hidden rounded-2xl border border-border bg-[#dbe4ee] ${className}`}>
       <div ref={containerRef} className="h-full w-full" role="application" aria-label="Delivery map" />
       {usingFallback && !error && (
-        <p className="absolute left-3 top-3 rounded-lg bg-black/70 px-2 py-1 text-[11px] text-white">
+        <p className="pointer-events-none absolute bottom-8 left-3 rounded-lg bg-black/70 px-2 py-1 text-[11px] text-white">
           Showing OpenStreetMap
         </p>
       )}

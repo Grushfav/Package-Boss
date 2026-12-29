@@ -314,7 +314,7 @@ export function AdminDispatchPage() {
                           <div className="flex items-start gap-3">
                             <input
                               type="checkbox"
-                              className="mt-1 h-5 w-5"
+                              className="mt-1 h-5 w-5 accent-boss-gold"
                               checked={selectedIds.includes(job.id)}
                               aria-label={`Select ${job.reference}`}
                               onChange={(event) =>

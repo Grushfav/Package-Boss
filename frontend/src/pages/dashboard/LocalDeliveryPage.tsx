@@ -418,7 +418,7 @@ export function LocalDeliveryPage() {
             />
           </label>
           <label className="flex min-h-11 items-center gap-2 text-sm">
-            <input type="checkbox" checked={isBulky} onChange={(event) => setIsBulky(event.target.checked)} className="h-5 w-5" />
+            <input type="checkbox" checked={isBulky} onChange={(event) => setIsBulky(event.target.checked)} className="h-5 w-5 accent-boss-gold" />
             Bulky item
           </label>
           <div className="grid grid-cols-3 gap-2">

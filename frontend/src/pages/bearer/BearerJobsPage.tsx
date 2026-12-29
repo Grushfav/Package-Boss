@@ -89,7 +89,7 @@ export function BearerJobsPage() {
   if (loading) return <p className="p-6 text-sm text-muted">Loading driver jobs…</p>
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4 px-4 py-6">
+    <div className="mx-auto max-w-3xl space-y-4 overflow-x-hidden px-4 py-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-black">Driver jobs</h1>
@@ -188,19 +188,19 @@ export function BearerJobsPage() {
             </button>
           )}
           {active.source_type === 'freight_handoff' && (
-            <div className="flex gap-2">
-              <input value={scan} onChange={(e) => setScan(e.target.value)} placeholder="Scan tracking or QR" aria-label="Scan tracking or QR" className="min-h-11 flex-1 rounded-xl border border-border bg-background px-3 text-base" />
-              <button type="button" onClick={() => void scanBearerPickup(active.id, scan).then(refresh)} className="min-h-11 rounded-xl border border-border px-3 text-sm">
-                Scan
-              </button>
-            </div>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input value={scan} onChange={(e) => setScan(e.target.value)} placeholder="Scan tracking or QR" aria-label="Scan tracking or QR" className="min-h-11 w-full rounded-xl border border-border bg-background px-3 text-base sm:flex-1" />
+            <button type="button" onClick={() => void scanBearerPickup(active.id, scan).then(refresh)} className="min-h-11 rounded-xl border border-border px-3 text-sm">
+              Scan
+            </button>
+          </div>
           )}
-          <div className="flex gap-2">
-            <input value={pod} onChange={(e) => setPod(e.target.value)} placeholder="Proof-of-delivery code" aria-label="Proof-of-delivery code" className="min-h-11 flex-1 rounded-xl border border-border bg-background px-3 text-base" />
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input value={pod} onChange={(e) => setPod(e.target.value)} placeholder="Proof-of-delivery code" aria-label="Proof-of-delivery code" className="min-h-11 w-full rounded-xl border border-border bg-background px-3 text-base sm:flex-1" />
             <button
               type="button"
               onClick={() => void submitBearerPod(active.id, pod).then(refresh).catch((err) => setError(getErrorMessage(err)))}
-              className="min-h-11 rounded-xl bg-boss-gold px-4 text-sm font-bold text-black"
+              className="min-h-11 w-full rounded-xl bg-boss-gold px-4 text-sm font-bold text-black sm:w-auto"
             >
               Complete
             </button>

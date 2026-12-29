@@ -94,7 +94,7 @@ export function CourierPortalPage() {
           <h1 className="text-2xl font-black">{org.business_name}</h1>
           <p className="text-sm text-muted">Assign drivers, claim open jobs, and keep payout details current.</p>
         </div>
-        <button type="button" onClick={logout} className="min-h-11 text-sm text-muted">
+        <button type="button" onClick={logout} className="min-h-11 shrink-0 whitespace-nowrap text-sm text-muted">
           Sign out
         </button>
       </div>

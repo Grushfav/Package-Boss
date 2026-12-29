@@ -124,7 +124,7 @@ export function RequestDeliveryModal({ packages, onClose, onSubmitted }: Request
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 sm:items-center">
+    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 p-4 pb-24 sm:items-center sm:pb-4">
       <div
         ref={ref}
         role="dialog"
@@ -150,7 +150,7 @@ export function RequestDeliveryModal({ packages, onClose, onSubmitted }: Request
           <button
             type="button"
             onClick={() => setFulfillmentType('pickup')}
-            className={`min-h-16 flex-1 rounded-xl border p-3 text-sm ${fulfillmentType === 'pickup' ? 'border-boss-gold bg-boss-gold/10' : 'border-border'}`}
+            className={`flex min-h-16 flex-1 flex-col items-center justify-center rounded-xl border p-3 text-sm ${fulfillmentType === 'pickup' ? 'border-boss-gold bg-boss-gold/10' : 'border-border'}`}
           >
             <Store className="mb-1 h-4 w-4 text-boss-gold" />
             Pickup
@@ -158,7 +158,7 @@ export function RequestDeliveryModal({ packages, onClose, onSubmitted }: Request
           <button
             type="button"
             onClick={() => setFulfillmentType('delivery')}
-            className={`min-h-16 flex-1 rounded-xl border p-3 text-sm ${fulfillmentType === 'delivery' ? 'border-boss-gold bg-boss-gold/10' : 'border-border'}`}
+            className={`flex min-h-16 flex-1 flex-col items-center justify-center rounded-xl border p-3 text-sm ${fulfillmentType === 'delivery' ? 'border-boss-gold bg-boss-gold/10' : 'border-border'}`}
           >
             <MapPin className="mb-1 h-4 w-4 text-boss-gold" />
             Deliver to me
