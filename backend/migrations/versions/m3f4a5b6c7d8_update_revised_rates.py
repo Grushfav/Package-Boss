@@ -11,9 +11,11 @@ depends_on = None
 
 
 def upgrade():
+    from alembic import op
+
     from app.seeds.rate_tiers import replace_rate_tiers
 
-    replace_rate_tiers()
+    replace_rate_tiers(op.get_bind())
 
 
 def downgrade():
