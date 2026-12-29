@@ -37,6 +37,20 @@ function toDraft(rule: FeeRule): Draft {
   }
 }
 
+function formatPercent(value: number) {
+  return Number.isInteger(value) ? String(value) : value.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')
+}
+
+function immediateMultiplierHint(value: string) {
+  const bps = multiplierInputToBps(value)
+  if (bps == null || bps <= 0) return 'Enter a multiplier above zero.'
+  const shown = (bps / 10000).toFixed(2)
+  if (bps === 10000) return `${shown}× means the same as the same-day fare.`
+  const percent = formatPercent(Math.abs(bps - 10000) / 100)
+  if (bps > 10000) return `${shown}× means ${percent}% above the same-day fare.`
+  return `${shown}× means ${percent}% below the same-day fare.`
+}
+
 function draftToRule(draft: Draft): FeeRule | null {
   const base = jmdInputToCents(draft.base)
   const perKm = jmdInputToCents(draft.perKm)
@@ -68,7 +82,7 @@ const FIELDS: Array<{ key: keyof Draft; label: string; hint: string; prefix?: st
   { key: 'base', label: 'Base fare', hint: 'Starting price before distance.', prefix: 'J$' },
   { key: 'perKm', label: 'Per kilometre', hint: 'Added for each kilometre of the route.', prefix: 'J$' },
   { key: 'bulky', label: 'Bulky surcharge', hint: 'Added when the customer marks the item bulky.', prefix: 'J$' },
-  { key: 'immediate', label: 'Immediate multiplier', hint: '1.20× means 20% above the same-day fare.', suffix: '×' },
+  { key: 'immediate', label: 'Immediate multiplier', hint: '', suffix: '×' },
   { key: 'sameDay', label: 'Same-day multiplier', hint: 'Usually 1.00×, the standard fare.', suffix: '×' },
   { key: 'scheduled', label: 'Scheduled multiplier', hint: 'Use below 1.00× to discount booked-ahead trips.', suffix: '×' },
   { key: 'buffer', label: 'Card hold buffer', hint: 'Extra hold for bulky or photo-flagged jobs.', prefix: 'J$' },
@@ -173,7 +187,9 @@ export function PricingPanel({ fees, onSaved }: { fees: FeeRule[]; onSaved: () =
                       />
                       {field.suffix && <span className="text-muted">{field.suffix}</span>}
                     </span>
-                    <span className="mt-1 block text-xs text-muted">{field.hint}</span>
+                    <span className="mt-1 block text-xs text-muted">
+                      {field.key === 'immediate' ? immediateMultiplierHint(draft.immediate) : field.hint}
+                    </span>
                   </label>
                 ))}
               </div>
