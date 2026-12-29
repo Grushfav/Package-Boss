@@ -1,6 +1,6 @@
 import { GoogleOAuthProvider } from '@react-oauth/google'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { RequireAdmin, RequireAuth, RequireWarehouse } from './components/auth/RouteGuards'
+import { RequireAdmin, RequireAuth, RequireBearer, RequireCourier, RequireWarehouse } from './components/auth/RouteGuards'
 import { Layout } from './components/layout/Layout'
 import { ScrollToTop } from './components/routing/ScrollToTop'
 import { ErrorBoundary } from './components/ui/ErrorBoundary'
@@ -13,17 +13,25 @@ import { AdminAnnouncementsPage } from './pages/AdminAnnouncementsPage'
 import { AdminClerksPage } from './pages/AdminClerksPage'
 import { AdminHubPage } from './pages/AdminHubPage'
 import { AdminInvoicesPage } from './pages/AdminInvoicesPage'
+import { AdminPaymentsPage } from './pages/AdminPaymentsPage'
 import { AdminOperationsPage } from './pages/AdminOperationsPage'
 import { AdminLayout } from './components/layout/AdminLayout'
 import { WarehouseLayout } from './components/layout/WarehouseLayout'
 import { CustomerDashboardLayout } from './components/layout/CustomerDashboardLayout'
 import { DashboardBankTransferPage } from './pages/dashboard/DashboardBankTransferPage'
+import { DashboardPayPage } from './pages/dashboard/DashboardPayPage'
 import { DashboardHomePage } from './pages/dashboard/DashboardHomePage'
 import { DashboardPackagesPage } from './pages/dashboard/DashboardPackagesPage'
 import { PackageBillPage } from './pages/dashboard/PackageBillPage'
 import { DashboardNotificationsPage } from './pages/dashboard/DashboardNotificationsPage'
 import { DashboardWalletPage } from './pages/dashboard/DashboardWalletPage'
 import { LocalDeliveryPage } from './pages/dashboard/LocalDeliveryPage'
+import { DeliveryTrackingPage } from './pages/dashboard/DeliveryTrackingPage'
+import { CourierSignupPage } from './pages/CourierSignupPage'
+import { CourierPortalPage } from './pages/courier/CourierPortalPage'
+import { BearerInvitePage } from './pages/bearer/BearerInvitePage'
+import { BearerJobsPage } from './pages/bearer/BearerJobsPage'
+import { AdminDispatchPage } from './pages/AdminDispatchPage'
 import { DashboardPreAlertsPage } from './pages/dashboard/DashboardPreAlertsPage'
 import { DashboardProfilePage } from './pages/dashboard/DashboardProfilePage'
 import { DashboardRatesPage } from './pages/dashboard/DashboardRatesPage'
@@ -67,6 +75,8 @@ function AppRoutes() {
         <Route path="/services" element={<ServicesPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignupPage />} />
+        <Route path="/signup/courier" element={<CourierSignupPage />} />
+        <Route path="/bearer/invite" element={<BearerInvitePage />} />
         <Route path="/signup/google" element={<GoogleSignupCompletePage />} />
         <Route path="/signup/facebook" element={<FacebookSignupCompletePage />} />
         <Route path="/rates" element={<RatesPage />} />
@@ -90,10 +100,12 @@ function AppRoutes() {
             <Route path="packages" element={<DashboardPackagesPage />} />
             <Route path="packages/:packageId/bill" element={<PackageBillPage />} />
             <Route path="rates" element={<DashboardRatesPage />} />
+            <Route path="pay" element={<DashboardPayPage />} />
             <Route path="bank-transfer" element={<DashboardBankTransferPage />} />
             <Route path="notifications" element={<DashboardNotificationsPage />} />
             <Route path="wallet" element={<DashboardWalletPage />} />
             <Route path="local-delivery" element={<LocalDeliveryPage />} />
+            <Route path="local-delivery/:deliveryId" element={<DeliveryTrackingPage />} />
           </Route>
           <Route path="/pre-alerts/new" element={<NewPreAlertPage />} />
           <Route path="/pre-alerts/:id/edit" element={<EditPreAlertPage />} />
@@ -123,9 +135,18 @@ function AppRoutes() {
             <Route index element={<AdminHubPage />} />
             <Route path="operations" element={<AdminOperationsPage />} />
             <Route path="invoices" element={<AdminInvoicesPage />} />
+            <Route path="payments" element={<AdminPaymentsPage />} />
             <Route path="clerks" element={<AdminClerksPage />} />
             <Route path="announcements" element={<AdminAnnouncementsPage />} />
+            <Route path="dispatch" element={<AdminDispatchPage />} />
           </Route>
+        </Route>
+
+        <Route element={<RequireCourier />}>
+          <Route path="/courier" element={<CourierPortalPage />} />
+        </Route>
+        <Route element={<RequireBearer />}>
+          <Route path="/bearer" element={<BearerJobsPage />} />
         </Route>
 
         <Route path="/admin/activity" element={<Navigate to="/warehouse/activity" replace />} />

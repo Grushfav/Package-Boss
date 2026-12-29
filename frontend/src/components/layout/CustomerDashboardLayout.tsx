@@ -1,6 +1,7 @@
 import {
   Bell,
   BellRing,
+  CreditCard,
   DollarSign,
   Headset,
   Landmark,
@@ -84,6 +85,7 @@ export function CustomerDashboardLayout() {
     },
     { to: '/dashboard/wallet', icon: Wallet, label: 'Wallet / Points', shortLabel: 'Wallet' },
     { to: '/dashboard/rates', icon: DollarSign, label: 'Rates', shortLabel: 'Rates' },
+    { to: '/dashboard/pay', icon: CreditCard, label: 'Pay online', shortLabel: 'Pay' },
     {
       to: '/dashboard/bank-transfer',
       icon: Landmark,

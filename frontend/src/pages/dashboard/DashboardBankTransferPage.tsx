@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { BankTransferDetailsContent } from '../../components/account/BankTransferDetailsCard'
 
 export function DashboardBankTransferPage() {
@@ -10,6 +11,12 @@ export function DashboardBankTransferPage() {
           Send Jamaican dollars to either Package Boss account, then upload your receipt so we can
           confirm payment.
         </p>
+        <Link
+          to="/dashboard/pay"
+          className="mt-3 inline-flex rounded-lg bg-boss-gold px-5 py-2.5 text-sm font-semibold uppercase tracking-wide text-black"
+        >
+          Pay online with card
+        </Link>
       </header>
       <BankTransferDetailsContent />
     </div>

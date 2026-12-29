@@ -75,14 +75,3 @@ export async function markNotificationsRead(): Promise<void> {
   await api.post('/me/notifications/read')
 }
 
-export async function createLocalDelivery(payload: {
-  pickup_label: string
-  pickup_line: string
-  dropoff_label: string
-  dropoff_line: string
-  size: string
-  notes?: string
-}): Promise<{ delivery: LocalDeliveryJob; wallet_balance_jmd: number }> {
-  const { data } = await api.post('/me/local-deliveries', payload)
-  return data
-}

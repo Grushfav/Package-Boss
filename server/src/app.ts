@@ -2,6 +2,7 @@ import cors from 'cors'
 import express from 'express'
 import { config, validateProductionConfig } from './config.js'
 import { apiRouter } from './routes/index.js'
+import { handleDimeWebhook } from './routes/dimeWebhooks.js'
 
 export function createApp() {
   validateProductionConfig()
@@ -15,6 +16,35 @@ export function createApp() {
       origin: config.corsOrigins,
       credentials: true,
     }),
+  )
+
+  app.post(
+    '/api/webhooks/dimepay',
+    express.raw({ type: 'application/json', limit: '256kb' }),
+    (req, res) => {
+      void handleDimeWebhook(req, res)
+    },
+  )
+
+  app.post(
+    '/api/webhooks/delivery-capture',
+    express.raw({ type: 'application/json', limit: '64kb' }),
+    (req, _res, next) => {
+      const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : String(req.body ?? '')
+      ;(req as typeof req & { rawBody?: string }).rawBody = raw
+      try {
+        req.body = raw ? JSON.parse(raw) : {}
+      } catch {
+        req.body = {}
+      }
+      next()
+    },
+  )
+
+  app.put(
+    '/api/uploads/delivery/:uploadId',
+    express.raw({ type: '*/*', limit: '10mb' }),
+    (_req, _res, next) => next(),
   )
 
   app.use(express.json({ limit: '1mb' }))

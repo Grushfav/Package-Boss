@@ -5,6 +5,7 @@ import {
   PAYMENT_METHODS,
 } from '../constants.js'
 import {
+  dimePaymentAttempts,
   packages,
   paymentCheckoutItems,
   paymentCheckouts,
@@ -423,6 +424,18 @@ export async function listAdminInvoices(opts: {
   const userById = new Map(userRows.map((user) => [user.id, user]))
 
   const itemsByCheckout = await loadCheckoutItemsForCheckouts(rows.map((checkout) => checkout.id))
+  const checkoutIds = rows.map((checkout) => checkout.id)
+  const dimeAttemptRows = checkoutIds.length
+    ? await db
+        .select({ id: dimePaymentAttempts.id, checkoutId: dimePaymentAttempts.checkoutId })
+        .from(dimePaymentAttempts)
+        .where(inArray(dimePaymentAttempts.checkoutId, checkoutIds))
+    : []
+  const dimeAttemptByCheckout = new Map(
+    dimeAttemptRows
+      .filter((row): row is { id: string; checkoutId: string } => Boolean(row.checkoutId))
+      .map((row) => [row.checkoutId, row.id]),
+  )
 
   const invoices = rows.map((checkout) => {
     const items = itemsByCheckout.get(checkout.id) ?? []
@@ -441,6 +454,7 @@ export async function listAdminInvoices(opts: {
       data.customer_name = `${customer.firstName} ${customer.lastName}`.trim()
       data.shipping_id = customer.shippingId
     }
+    data.dime_attempt_id = dimeAttemptByCheckout.get(checkout.id) ?? null
     return data
   })
 

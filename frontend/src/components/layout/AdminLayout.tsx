@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  CreditCard,
   FileText,
   LayoutDashboard,
   Megaphone,
@@ -41,13 +42,17 @@ export function AdminLayout() {
               <Users className="h-4 w-4" />
               Directory
             </NavLink>
-            <NavLink to="/warehouse/requests" className={navClass}>
+            <NavLink to="/admin/dispatch" className={navClass}>
               <Truck className="h-4 w-4" />
-              Local delivery
+              Dispatch
             </NavLink>
             <NavLink to="/admin/invoices" className={navClass}>
               <FileText className="h-4 w-4" />
               Invoices
+            </NavLink>
+            <NavLink to="/admin/payments" className={navClass}>
+              <CreditCard className="h-4 w-4" />
+              Payments
             </NavLink>
             <NavLink to="/admin/clerks" className={navClass}>
               <UserCog className="h-4 w-4" />

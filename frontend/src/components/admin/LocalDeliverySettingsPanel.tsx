@@ -1,13 +1,11 @@
 import { Bike } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
-  advanceAdminLocalDelivery,
   fetchLocalDeliverySettings,
-  fetchOpenLocalDeliveries,
-  nextLocalDeliveryStatus,
   updateLocalDeliverySettings,
-  type AdminLocalDelivery,
 } from '../../api/admin'
+import { fetchAdminDeliveries, type DeliveryJob } from '../../api/deliveries'
 import { getErrorMessage } from '../../api/client'
 
 export function LocalDeliverySettingsPanel() {
@@ -15,33 +13,17 @@ export function LocalDeliverySettingsPanel() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const [jobs, setJobs] = useState<AdminLocalDelivery[]>([])
-  const [movingId, setMovingId] = useState('')
+  const [jobs, setJobs] = useState<DeliveryJob[]>([])
 
   useEffect(() => {
-    Promise.all([fetchLocalDeliverySettings(), fetchOpenLocalDeliveries()])
+    Promise.all([fetchLocalDeliverySettings(), fetchAdminDeliveries()])
       .then(([settings, deliveries]) => {
         setEnabled(settings.local_delivery_enabled)
-        setJobs(deliveries)
+        setJobs(deliveries.filter((job) => !['completed', 'cancelled'].includes(job.status)).slice(0, 8))
       })
       .catch((err) => setError(getErrorMessage(err)))
       .finally(() => setLoading(false))
   }, [])
-
-  async function moveJob(job: AdminLocalDelivery) {
-    const next = nextLocalDeliveryStatus(job.status)
-    if (!next) return
-    setMovingId(job.id)
-    setError('')
-    try {
-      await advanceAdminLocalDelivery(job.id, next)
-      setJobs(await fetchOpenLocalDeliveries())
-    } catch (err) {
-      setError(getErrorMessage(err))
-    } finally {
-      setMovingId('')
-    }
-  }
 
   async function handleToggle() {
     const next = !enabled
@@ -67,9 +49,11 @@ export function LocalDeliverySettingsPanel() {
           <div>
             <h2 className="font-bold uppercase tracking-wide">Local delivery</h2>
             <p className="mt-1 max-w-2xl text-sm text-muted">
-              When this is off, customers no longer see Start Local Delivery and new requests are
-              rejected. Requests already paid for stay on their accounts.
+              Turn booking on or off. Fees, KYB, and live dispatch now live on the dispatch control page.
             </p>
+            <Link to="/admin/dispatch" className="mt-2 inline-block text-sm font-semibold text-boss-gold">
+              Open dispatch control →
+            </Link>
           </div>
         </div>
         <label className="flex cursor-pointer items-center gap-3">
@@ -95,27 +79,15 @@ export function LocalDeliverySettingsPanel() {
       {error && <p className="mt-3 text-sm text-red-400">{error}</p>}
       {!loading && jobs.length > 0 && (
         <ul className="mt-4 space-y-2 border-t border-border pt-4">
-          {jobs.map((job) => {
-            const next = nextLocalDeliveryStatus(job.status)
-            return (
-              <li key={job.id} className="flex flex-wrap items-center justify-between gap-3 text-sm">
-                <span>
-                  <span className="font-semibold">{job.reference}</span>
-                  <span className="text-muted"> · {job.status.replaceAll('_', ' ')} · {job.dropoff_line}</span>
-                </span>
-                {next && (
-                  <button
-                    type="button"
-                    disabled={movingId === job.id}
-                    onClick={() => void moveJob(job)}
-                    className="rounded-full bg-boss-gold px-3 py-1.5 text-xs font-bold text-black disabled:opacity-60"
-                  >
-                    Mark {next.replaceAll('_', ' ')}
-                  </button>
-                )}
-              </li>
-            )
-          })}
+          {jobs.map((job) => (
+            <li key={job.id} className="text-sm">
+              <span className="font-semibold">{job.reference}</span>
+              <span className="text-muted">
+                {' '}
+                · {job.status.replaceAll('_', ' ')} · {job.dropoff_line}
+              </span>
+            </li>
+          ))}
         </ul>
       )}
     </div>

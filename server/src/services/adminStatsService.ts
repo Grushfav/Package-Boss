@@ -158,15 +158,15 @@ export async function getOverview() {
 
   const [packageStats] = await db
     .select({
-      today: sql<number>`count(*) filter (where ${packages.receivedAt} >= ${todayStart})`,
-      week: sql<number>`count(*) filter (where ${packages.receivedAt} >= ${weekStart})`,
-      month: sql<number>`count(*) filter (where ${packages.receivedAt} >= ${monthStart})`,
+      today: sql<number>`count(*) filter (where ${packages.receivedAt} >= ${todayStart.toISOString()})`,
+      week: sql<number>`count(*) filter (where ${packages.receivedAt} >= ${weekStart.toISOString()})`,
+      month: sql<number>`count(*) filter (where ${packages.receivedAt} >= ${monthStart.toISOString()})`,
       total: count(),
       inTransit: sql<number>`count(*) filter (where ${packages.status} = 'in_transit')`,
       ready: sql<number>`count(*) filter (where ${packages.status} = 'ready_for_pickup')`,
       delivered: sql<number>`count(*) filter (where ${packages.status} = 'delivered')`,
       readyDue: sql<string>`coalesce(sum(case when ${packages.status} = 'ready_for_pickup' and ${packages.billingStatus} = 'ready' then ${packages.totalDueJmd} else 0 end), 0)`,
-      revenue: sql<string>`coalesce(sum(case when ${packages.receivedAt} >= ${monthStart} then case when ${packages.billingStatus} in ('ready', 'paid') then ${packages.totalDueJmd} else ${packages.estimatedFreightJmd} end else 0 end), 0)`,
+      revenue: sql<string>`coalesce(sum(case when ${packages.receivedAt} >= ${monthStart.toISOString()} then case when ${packages.billingStatus} in ('ready', 'paid') then ${packages.totalDueJmd} else ${packages.estimatedFreightJmd} end else 0 end), 0)`,
     })
     .from(packages)
 

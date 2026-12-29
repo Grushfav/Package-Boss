@@ -70,6 +70,44 @@ export const config = {
   googleClientId: env('GOOGLE_CLIENT_ID'),
   facebookAppId: env('FACEBOOK_APP_ID'),
   facebookAppSecret: env('FACEBOOK_APP_SECRET'),
+  dimeClientKey: env('DIME_CLIENT_KEY'),
+  dimeSecretKey: env('DIME_SECRET_KEY'),
+  dimeApiBase: env('DIME_API_BASE', 'https://sandbox.api.dimepay.app/dapi/v2').replace(/\/$/, ''),
+  dimeTest: envBool('DIME_TEST', true),
+  dimeWebhookUrl: env('DIME_WEBHOOK_URL'),
+  dimeWebhookSecret: env('DIME_WEBHOOK_SECRET'),
+  devlabsjaApiKey: env('DEVLABSJA_API_KEY'),
+  devlabsjaTileApiKey: env('DEVLABSJA_TILE_API_KEY'),
+  r2AccountId: env('R2_ACCOUNT_ID'),
+  r2AccessKeyId: env('R2_ACCESS_KEY_ID'),
+  r2SecretAccessKey: env('R2_SECRET_ACCESS_KEY'),
+  r2Bucket: env('R2_BUCKET'),
+  r2PublicUrl: env('R2_PUBLIC_URL').replace(/\/$/, ''),
+  realtimeWorkerUrl: env('REALTIME_WORKER_URL').replace(/\/$/, ''),
+  realtimeHmacSecret: env('REALTIME_HMAC_SECRET') || env('JWT_SECRET_KEY') || env('SECRET_KEY', 'dev-secret-change-me'),
+  jamaicaWarehouseLabel: env('JAMAICA_WAREHOUSE_LABEL', 'Tropical Plaza parking lot, Half Way Tree'),
+  jamaicaWarehouseLat: env('JAMAICA_WAREHOUSE_LAT', '18.0125'),
+  jamaicaWarehouseLng: env('JAMAICA_WAREHOUSE_LNG', '-76.7997'),
+  jamaicaWarehouseParish: env('JAMAICA_WAREHOUSE_PARISH', 'St. Andrew'),
+}
+
+export function r2Configured(): boolean {
+  return Boolean(config.r2AccountId && config.r2AccessKeyId && config.r2SecretAccessKey && config.r2Bucket)
+}
+
+export function geoConfigured(): boolean {
+  return Boolean(config.devlabsjaApiKey)
+}
+
+export function dimePaymentsConfigured(): boolean {
+  return Boolean(config.dimeClientKey && config.dimeSecretKey)
+}
+
+export function dimeWebhookUrl(): string {
+  if (config.dimeWebhookUrl) return config.dimeWebhookUrl
+  const apiOrigin = env('API_PUBLIC_URL').replace(/\/$/, '')
+  if (apiOrigin) return `${apiOrigin}/api/webhooks/dimepay`
+  return `http://127.0.0.1:${config.port}/api/webhooks/dimepay`
 }
 
 export function validateProductionConfig(): void {

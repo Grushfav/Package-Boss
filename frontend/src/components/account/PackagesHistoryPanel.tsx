@@ -181,7 +181,7 @@ function PackageCard({
               className="inline-flex items-center justify-center gap-1.5 rounded-full border border-border bg-foreground/5 px-3 py-1.5 text-xs font-semibold"
             >
               <Calendar className="h-3.5 w-3.5" />
-              Schedule pickup
+              Deliver to me
             </button>
           )}
         </div>
@@ -583,16 +583,28 @@ export function PackagesHistoryPanel() {
         </label>
       </div>
 
+      {(dashboardStats?.totalDueJmd ?? 0) > 0 && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-boss-gold/35 bg-boss-gold/10 px-4 py-3 text-sm">
+          <div>
+            <p className="font-semibold text-foreground">Amount due {formatJmd(dashboardStats?.totalDueJmd)}</p>
+            <p className="mt-1 text-muted">Pay online with a card, or use bank transfer.</p>
+          </div>
+          <Link to="/dashboard/pay">
+            <Button type="button" className="!text-xs">
+              Pay online
+            </Button>
+          </Link>
+        </div>
+      )}
+
       {readyForPickupCount > 0 && (
         <div className="mt-4 rounded-xl border border-boss-gold/35 bg-boss-gold/10 px-4 py-3 text-sm">
           <p className="font-semibold text-foreground">Pickup or home delivery available</p>
           <p className="mt-1 text-muted">
             Packages marked{' '}
             <span className="font-semibold text-boss-gold">Ready for Pickup</span> can be collected
-            free at {PICKUP_LOCATION_LABEL} ({PICKUP_HOURS_SHORT}), or delivered home in
-            Kingston &amp; St.
-            Andrew ($800 JMD) or Portmore ($1,000 JMD) per run. Select eligible packages below,
-            then tap{' '}
+            free at {PICKUP_LOCATION_LABEL} ({PICKUP_HOURS_SHORT}), or delivered to your door.
+            Select eligible packages below, then tap{' '}
             <span className="font-semibold text-foreground">Request pickup or delivery</span>.
           </p>
         </div>

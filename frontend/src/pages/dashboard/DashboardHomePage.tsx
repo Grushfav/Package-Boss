@@ -90,7 +90,7 @@ export function DashboardHomePage() {
           <div className="flex w-full min-w-0 items-stretch gap-2 sm:w-auto sm:gap-3">
             {dashboardStats && dashboardStats.totalDueJmd > 0 && (
               <Link
-                to="/dashboard/packages"
+                to="/dashboard/pay"
                 className="flex shrink-0 items-center justify-between gap-2 rounded-2xl bg-boss-gold px-3 py-2 text-black shadow-lg shadow-boss-gold/25 sm:gap-6 sm:px-4 sm:py-3"
               >
                 <span className="text-xs font-semibold sm:text-sm">Amount due</span>

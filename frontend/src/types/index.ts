@@ -20,7 +20,7 @@ export interface User {
   contact_number: string
   parish: string
   shipping_id: string
-  role?: 'customer' | 'clerk' | 'admin'
+  role?: 'customer' | 'clerk' | 'admin' | 'courier_owner' | 'bearer'
   account_type?: AccountType
   company_name?: string | null
   permissions?: ClerkPermission[]

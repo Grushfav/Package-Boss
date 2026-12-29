@@ -6,6 +6,9 @@ import { seedRateTiers } from './seeds/rateTiers.js'
 import { normalizeClerkPermissions } from './services/clerkPermissionService.js'
 import { ensureUnidentifiedHolder } from './services/unidentifiedService.js'
 import { bumpTokenVersion } from './services/tokenService.js'
+import { ensureDimeSchema } from './services/dimeSchema.js'
+import { ensureDeliverySchema } from './services/deliverySchema.js'
+import { seedDeliveryFoundation } from './services/deliveryFoundationService.js'
 
 async function promoteRoleEmails() {
   if (config.adminEmail) {
@@ -44,7 +47,16 @@ export async function runStartupHooks() {
     await seedRateTiers()
     await ensureUnidentifiedHolder()
     await promoteRoleEmails()
+    await ensureDimeSchema()
+    await ensureDeliverySchema()
+    await seedDeliveryFoundation()
   } catch (err) {
     console.warn('Startup hooks skipped or failed:', err instanceof Error ? err.message : err)
+    try {
+      await ensureDeliverySchema()
+      await seedDeliveryFoundation()
+    } catch (retryErr) {
+      console.warn('Delivery foundation retry failed:', retryErr instanceof Error ? retryErr.message : retryErr)
+    }
   }
 }

@@ -7,7 +7,8 @@ import { Header } from './Header'
 
 export function Layout({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
-  const customerApp = pathname.startsWith('/dashboard')
+  const customerApp =
+    pathname.startsWith('/dashboard') || pathname.startsWith('/courier') || pathname.startsWith('/bearer')
 
   return (
     <div className="flex min-h-screen flex-col print:block print:min-h-0">

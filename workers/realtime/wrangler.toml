@@ -1,0 +1,13 @@
+name = "package-boss-realtime"
+main = "src/index.ts"
+compatibility_date = "2026-04-07"
+
+[durable_objects]
+bindings = [
+  { name = "DELIVERY_ROOM", class_name = "DeliveryRoom" },
+  { name = "DISPATCH_ROOM", class_name = "DispatchRoom" }
+]
+
+[[migrations]]
+tag = "v1"
+new_classes = ["DeliveryRoom", "DispatchRoom"]

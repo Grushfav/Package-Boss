@@ -27,7 +27,7 @@ export const users = pgTable(
     accountType: varchar('account_type', { length: 20 }).notNull().default('personal'),
     companyName: varchar('company_name', { length: 160 }),
     shippingId: varchar('shipping_id', { length: 20 }).notNull().unique(),
-    role: varchar('role', { length: 20 }).notNull().default('customer'),
+    role: varchar('role', { length: 30 }).notNull().default('customer'),
     clerkPermissions: json('clerk_permissions').$type<string[] | null>(),
     isActive: boolean('is_active').notNull().default(true),
     mustSetPassword: boolean('must_set_password').notNull().default(false),
@@ -544,5 +544,105 @@ export const dataDeletionRequests = pgTable(
   (t) => [index('data_deletion_requests_facebook_user_id_idx').on(t.facebookUserId)],
 )
 
+export const dimePaymentAttempts = pgTable(
+  'dime_payment_attempts',
+  {
+    id: uuid('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => users.id),
+    originId: varchar('origin_id', { length: 64 }).notNull().unique(),
+    packageIds: json('package_ids').$type<string[]>().notNull(),
+    amountJmd: numeric('amount_jmd', { precision: 12, scale: 2 }).notNull(),
+    currency: varchar('currency', { length: 8 }).notNull().default('JMD'),
+    status: varchar('status', { length: 20 }).notNull().default('created'),
+    providerOrderToken: varchar('provider_order_token', { length: 80 }),
+    providerTransactionToken: varchar('provider_transaction_token', { length: 80 }),
+    checkoutId: uuid('checkout_id').references(() => paymentCheckouts.id),
+    savedCardId: uuid('saved_card_id'),
+    errorCode: varchar('error_code', { length: 80 }),
+    createdAt: timestamp('created_at').notNull().$defaultFn(() => new Date()),
+    updatedAt: timestamp('updated_at').notNull().$defaultFn(() => new Date()),
+    paidAt: timestamp('paid_at'),
+  },
+  (t) => [
+    index('dime_payment_attempts_customer_id_idx').on(t.customerId),
+    index('dime_payment_attempts_status_idx').on(t.status),
+  ],
+)
+
+export const dimeSavedCards = pgTable(
+  'dime_saved_cards',
+  {
+    id: uuid('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => users.id),
+    cardRequestToken: varchar('card_request_token', { length: 80 }).notNull(),
+    cardTokenEncrypted: text('card_token_encrypted').notNull(),
+    brand: varchar('brand', { length: 40 }),
+    lastFour: varchar('last_four', { length: 4 }),
+    expiry: varchar('expiry', { length: 8 }),
+    consentAt: timestamp('consent_at').notNull().$defaultFn(() => new Date()),
+    disabledAt: timestamp('disabled_at'),
+    createdAt: timestamp('created_at').notNull().$defaultFn(() => new Date()),
+  },
+  (t) => [index('dime_saved_cards_customer_id_idx').on(t.customerId)],
+)
+
+export const dimeCardRequests = pgTable(
+  'dime_card_requests',
+  {
+    id: uuid('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => users.id),
+    referenceId: varchar('reference_id', { length: 64 }).notNull().unique(),
+    requestToken: varchar('request_token', { length: 80 }).notNull(),
+    status: varchar('status', { length: 30 }).notNull().default('STARTED'),
+    savedCardId: uuid('saved_card_id'),
+    createdAt: timestamp('created_at').notNull().$defaultFn(() => new Date()),
+    updatedAt: timestamp('updated_at').notNull().$defaultFn(() => new Date()),
+  },
+  (t) => [index('dime_card_requests_customer_id_idx').on(t.customerId)],
+)
+
+export const dimeWebhookEvents = pgTable(
+  'dime_webhook_events',
+  {
+    eventId: varchar('event_id', { length: 80 }).primaryKey(),
+    eventType: varchar('event_type', { length: 80 }).notNull(),
+    resourceId: varchar('resource_id', { length: 80 }),
+    lastError: varchar('last_error', { length: 500 }),
+    receivedAt: timestamp('received_at').notNull().$defaultFn(() => new Date()),
+    processedAt: timestamp('processed_at'),
+  },
+)
+
+export const dimeRefunds = pgTable(
+  'dime_refunds',
+  {
+    id: uuid('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+    attemptId: uuid('attempt_id')
+      .notNull()
+      .references(() => dimePaymentAttempts.id),
+    amountJmd: numeric('amount_jmd', { precision: 12, scale: 2 }).notNull(),
+    reason: varchar('reason', { length: 500 }).notNull(),
+    status: varchar('status', { length: 20 }).notNull().default('pending'),
+    providerRefundToken: varchar('provider_refund_token', { length: 80 }),
+    actorId: uuid('actor_id').references(() => users.id),
+    errorCode: varchar('error_code', { length: 80 }),
+    createdAt: timestamp('created_at').notNull().$defaultFn(() => new Date()),
+    updatedAt: timestamp('updated_at').notNull().$defaultFn(() => new Date()),
+    completedAt: timestamp('completed_at'),
+  },
+  (t) => [
+    index('dime_refunds_attempt_id_idx').on(t.attemptId),
+    index('dime_refunds_status_idx').on(t.status),
+  ],
+)
+
 export type UserRow = typeof users.$inferSelect
 export type DataDeletionRequestRow = typeof dataDeletionRequests.$inferSelect
+
+export * from './delivery.js'

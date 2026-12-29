@@ -18,6 +18,12 @@ Set `DATABASE_URL` in the repo root `.env` (PostgreSQL connection string). The E
 | `VITE_API_URL` | — | Set in frontend `.env` / build env (see cutover below) |
 | `EMAIL_PROVIDER` | `console` | `console` logs emails; `worker` sends via `EMAIL_API_URL` |
 | `WHATSAPP_PROVIDER` | `console` | `console` logs messages; `meta` uses Cloud API |
+| `DIME_CLIENT_KEY` | — | Dime Pay client key (`ck_…`). Safe to send to the browser widget |
+| `DIME_SECRET_KEY` | — | Dime Pay secret key (`sk_…`). Server only; used to sign SDK JWTs and call API v2 |
+| `DIME_API_BASE` | sandbox v2 URL | Use `https://sandbox.api.dimepay.app/dapi/v2` for sandbox testing |
+| `DIME_TEST` | `true` | Passes `test: true` to the Web SDK |
+| `DIME_WEBHOOK_URL` | local API webhook | HTTPS URL Dime Pay can reach for card and payment events |
+| `DIME_WEBHOOK_SECRET` | — | Endpoint signing secret used to verify `X-Dime-Signature` |
 
 Run the API:
 

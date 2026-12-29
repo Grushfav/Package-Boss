@@ -108,6 +108,11 @@ export function LoginPage() {
             <span className="font-semibold text-boss-green underline underline-offset-2">Sign Up</span>
           </Link>
         </div>
+        <div className="mt-3 text-center">
+          <Link to="/signup/courier" className="text-sm font-medium text-boss-gold underline">
+            Courier organization signup
+          </Link>
+        </div>
       </div>
     </div>
   )
