@@ -2,6 +2,7 @@ import {
   ArrowRight,
   BarChart3,
   CircleDollarSign,
+  CreditCard,
   FileText,
   Megaphone,
   PackageCheck,
@@ -15,7 +16,7 @@ import type { LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
-import { fetchAdminOverview } from '../../api/admin'
+import { fetchAdminOverview, fetchDimeAdminSummary, type DimeAdminSummary } from '../../api/admin'
 import { getErrorMessage } from '../../api/client'
 import { fetchWarehouseSummary, type WarehouseSummary } from '../../api/staff'
 import { useAuth } from '../../context/AuthContext'
@@ -84,6 +85,7 @@ function ToolLink({
 export function AdminDashboard() {
   const { user } = useAuth()
   const [overview, setOverview] = useState<AdminOverview | null>(null)
+  const [dimeSummary, setDimeSummary] = useState<DimeAdminSummary | null>(null)
   const [warehouse, setWarehouse] = useState<WarehouseSummary | null>(null)
   const [loadError, setLoadError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
@@ -91,11 +93,16 @@ export function AdminDashboard() {
   useEffect(() => {
     let cancelled = false
     setLoadError('')
-    Promise.all([fetchAdminOverview(), fetchWarehouseSummary()])
-      .then(([nextOverview, nextWarehouse]) => {
+    Promise.all([
+      fetchAdminOverview(),
+      fetchWarehouseSummary(),
+      fetchDimeAdminSummary().catch(() => null),
+    ])
+      .then(([nextOverview, nextWarehouse, nextDime]) => {
         if (!cancelled) {
           setOverview(nextOverview)
           setWarehouse(nextWarehouse)
+          setDimeSummary(nextDime)
         }
       })
       .catch((err) => {
@@ -280,12 +287,18 @@ export function AdminDashboard() {
               <p className="mb-3 mt-6 text-xs font-semibold uppercase tracking-[0.14em] text-muted">
                 Management
               </p>
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid gap-3 sm:grid-cols-2">
                 <ToolLink
                   to="/admin/invoices"
                   icon={FileText}
                   title="Invoices"
                   description="Payments and accounting records."
+                />
+                <ToolLink
+                  to="/admin/payments"
+                  icon={CreditCard}
+                  title="Dime Pay"
+                  description={`${dimeSummary?.open_attempts ?? 0} open · ${dimeSummary?.paid_today ?? 0} paid today · ${dimeSummary?.failed_today ?? 0} failed today`}
                 />
                 <ToolLink
                   to="/admin/announcements"

@@ -117,7 +117,7 @@ packagesRouter.post('/me/packages/:packageId/invoice/presign', jwtRequired, requ
 
   const pkg = await getCustomerPackage(req.user!, routeParam(req.params.packageId))
   if (!pkg) return res.status(404).json({ error: 'Package not found' })
-  if (!['pending', 'requested'].includes(pkg.invoiceStatus)) {
+  if (pkg.status !== 'received' && !['pending', 'requested'].includes(pkg.invoiceStatus)) {
     return res.status(400).json({ error: 'Invoice upload is not required for this package' })
   }
   if (INVOICE_UPLOAD_EXCLUDED_STATUSES.has(pkg.status)) {

@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { getHomeRoute } from '../../lib/routing'
-import { canAccessWarehouse, isAdmin } from '../../lib/roles'
+import { canAccessWarehouse, isAdmin, isBearer, isCourierOwner } from '../../lib/roles'
 
 function LoadingScreen() {
   return (
@@ -55,6 +55,30 @@ export function RequireWarehouse() {
   if (isChecking) return <LoadingScreen />
   if (!isAuthenticated) return <Navigate to={loginRedirect(location.pathname)} replace />
   if (!canAccessWarehouse(user?.role)) {
+    return <Navigate to={getHomeRoute(user?.role)} replace />
+  }
+  return <Outlet />
+}
+
+export function RequireCourier() {
+  const { user, isAuthenticated, isChecking } = useAuthGate()
+  const location = useLocation()
+
+  if (isChecking) return <LoadingScreen />
+  if (!isAuthenticated) return <Navigate to={loginRedirect(location.pathname)} replace />
+  if (!isCourierOwner(user?.role) && !isAdmin(user?.role)) {
+    return <Navigate to={getHomeRoute(user?.role)} replace />
+  }
+  return <Outlet />
+}
+
+export function RequireBearer() {
+  const { user, isAuthenticated, isChecking } = useAuthGate()
+  const location = useLocation()
+
+  if (isChecking) return <LoadingScreen />
+  if (!isAuthenticated) return <Navigate to={loginRedirect(location.pathname)} replace />
+  if (!isBearer(user?.role)) {
     return <Navigate to={getHomeRoute(user?.role)} replace />
   }
   return <Outlet />

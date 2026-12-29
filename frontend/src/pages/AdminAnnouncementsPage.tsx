@@ -19,6 +19,7 @@ import { fetchPackagesByStatus } from '../api/admin'
 import { getErrorMessage } from '../api/client'
 import { fetchShipments, type ShipmentSummary } from '../api/staff'
 import { CustomerEmailNotificationsPanel } from '../components/admin/CustomerEmailNotificationsPanel'
+import { LocalDeliverySettingsPanel } from '../components/admin/LocalDeliverySettingsPanel'
 import { Button } from '../components/ui/Button'
 import { IconBadge } from '../components/ui/IconBadge'
 import { Input } from '../components/ui/Input'
@@ -292,6 +293,7 @@ export function AdminAnnouncementsPage() {
       </header>
 
       <CustomerEmailNotificationsPanel />
+      <LocalDeliverySettingsPanel />
 
       {error && (
         <p className="mb-4 rounded-lg bg-red-500/10 px-4 py-2 text-sm text-red-400">{error}</p>

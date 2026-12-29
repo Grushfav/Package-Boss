@@ -1,7 +1,7 @@
 """Add users.clerk_permissions, is_active, and must_set_password.
 
 Revision ID: d6f7a8b9c0d1
-Revises: c5d6e7f8a9b0
+Revises: d6e7f8a9b0c1
 """
 
 from alembic import op
@@ -10,7 +10,7 @@ from sqlalchemy import inspect
 from sqlalchemy.dialects.postgresql import JSONB
 
 revision = "d6f7a8b9c0d1"
-down_revision = "c5d6e7f8a9b0"
+down_revision = "d6e7f8a9b0c1"
 branch_labels = None
 depends_on = None
 

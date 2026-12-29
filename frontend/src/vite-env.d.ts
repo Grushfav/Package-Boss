@@ -1,6 +1,11 @@
 /// <reference types="vite/client" />
 /// <reference types="vite-plugin-pwa/client" />
 
+declare module '*?worker&url' {
+  const workerUrl: string
+  export default workerUrl
+}
+
 interface ImportMetaEnv {
   readonly VITE_API_URL: string
   readonly VITE_SITE_URL?: string

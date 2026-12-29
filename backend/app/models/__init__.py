@@ -1,4 +1,10 @@
 from app.models.app_setting import AppSetting
+from app.models.customer_commerce import (
+    CustomerNotification,
+    LocalDelivery,
+    PointLedger,
+    WalletLedger,
+)
 from app.models.announcement import (
     Announcement,
     AnnouncementDismissal,
@@ -23,6 +29,10 @@ from app.models.data_deletion_request import DataDeletionRequest
 
 __all__ = [
     "AppSetting",
+    "CustomerNotification",
+    "LocalDelivery",
+    "PointLedger",
+    "WalletLedger",
     "DataDeletionRequest",
     "User",
     "PasswordResetToken",

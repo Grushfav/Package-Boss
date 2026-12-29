@@ -145,6 +145,22 @@ export function assertUploadPresignAllowed(userId: string): void {
   })
 }
 
+export function assertGeoAllowed(ip: string): void {
+  assertRateLimit(`geo:ip:${ip}`, {
+    maxAttempts: 40,
+    windowSeconds: 60,
+    message: 'Too many location lookups. Please wait a moment and try again.',
+  })
+}
+
+export function assertOtpAllowed(destination: string, ip: string): void {
+  assertRateLimits([`otp:dest:${destination}`, `otp:ip:${ip}`], {
+    maxAttempts: 5,
+    windowSeconds: 15 * 60,
+    message: 'Too many verification codes requested. Try again later.',
+  })
+}
+
 const CLERK_INVITE_WINDOW = 3600
 const CLERK_INVITE_MAX = 3
 const CLERK_INVITE_MESSAGE = 'Too many invite emails sent. Try again later.'

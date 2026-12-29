@@ -17,10 +17,11 @@ export const ALL_STATUS_LABELS: Record<string, string> = {
   in_transit: 'In Transit',
   customs: 'Customs',
   ready_for_pickup: 'Ready for Pickup',
+  delivery_requested: 'Delivery requested',
   delivered: 'Delivered',
 }
 
-export const CUSTOMER_BILL_VISIBLE_STATUSES = new Set(['ready_for_pickup', 'delivered'])
+export const CUSTOMER_BILL_VISIBLE_STATUSES = new Set(['ready_for_pickup', 'delivery_requested', 'delivered'])
 
 export function isCustomerBillVisible(status: string): boolean {
   return CUSTOMER_BILL_VISIBLE_STATUSES.has(status)

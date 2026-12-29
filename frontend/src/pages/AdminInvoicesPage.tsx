@@ -1,5 +1,6 @@
 import { FileText, Printer, Search } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { fetchAdminInvoices, type AdminInvoice, type AdminInvoiceSummary } from '../api/admin'
 import { getErrorMessage } from '../api/client'
 import { openCheckoutBillInvoice } from '../api/staff'
@@ -222,7 +223,18 @@ export function AdminInvoicesPage() {
                       <p className="mt-0.5 font-mono text-xs text-muted">{invoice.shipping_id}</p>
                     )}
                   </td>
-                  <td className="px-4 py-3">{invoice.method_label}</td>
+                  <td className="px-4 py-3">
+                    {invoice.dime_attempt_id ? (
+                      <Link
+                        to={`/admin/payments?attempt=${invoice.dime_attempt_id}`}
+                        className="font-semibold text-boss-gold"
+                      >
+                        {invoice.method_label}
+                      </Link>
+                    ) : (
+                      invoice.method_label
+                    )}
+                  </td>
                   <td className="px-4 py-3 tabular-nums">{formatJmd(invoice.packages_jmd)}</td>
                   <td className="px-4 py-3 tabular-nums">{formatJmd(invoice.delivery_fee_jmd ?? 0)}</td>
                   <td className="px-4 py-3 tabular-nums">

@@ -24,6 +24,7 @@ export const WORKFLOW_STATUSES = [
   'in_transit',
   'customs',
   'ready_for_pickup',
+  'delivery_requested',
   'delivered',
 ] as const
 
@@ -32,6 +33,8 @@ export const WORKFLOW_TRANSITIONS = new Set([
   'received->in_transit',
   'in_transit->customs',
   'ready_for_pickup->delivered',
+  'ready_for_pickup->delivery_requested',
+  'delivery_requested->delivered',
 ])
 
 export const PACKAGE_STATUSES = ['unidentified', 'awaiting_receipt', ...WORKFLOW_STATUSES] as const
@@ -47,10 +50,11 @@ export const STATUS_LABELS: Record<string, string> = {
   in_transit: 'In Transit',
   customs: 'Customs',
   ready_for_pickup: 'Ready for Pickup',
+  delivery_requested: 'Delivery requested',
   delivered: 'Delivered',
 }
 
-export const CUSTOMER_BILL_VISIBLE_STATUSES = ['ready_for_pickup', 'delivered'] as const
+export const CUSTOMER_BILL_VISIBLE_STATUSES = ['ready_for_pickup', 'delivery_requested', 'delivered'] as const
 export const PAYMENT_ELIGIBLE_STATUS = 'ready_for_pickup'
 
 export const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
@@ -73,6 +77,9 @@ export const PRE_ALERT_STATUS_LABELS: Record<string, string> = {
 
 export const WAREHOUSE_ROLES = ['clerk', 'admin'] as const
 export const ADMIN_ROLES = ['admin'] as const
+export const COURIER_OWNER_ROLES = ['courier_owner'] as const
+export const BEARER_ROLES = ['bearer'] as const
+export const DELIVERY_ACTOR_ROLES = ['customer', 'courier_owner', 'bearer', 'admin'] as const
 
 export const SHIPPERS = [
   { code: 'usps', label: 'USPS' },
@@ -133,7 +140,7 @@ export const PICKUP_ID_TYPE_LABELS: Record<string, string> = {
   voter_id: 'Voter ID',
 }
 
-export const INVOICE_UPLOAD_EXCLUDED_STATUSES = new Set(['received', 'ready_for_pickup', 'delivered'])
+export const INVOICE_UPLOAD_EXCLUDED_STATUSES = new Set(['ready_for_pickup', 'delivered'])
 export const INVOICE_STATUSES = ['not_required', 'pending', 'requested', 'received'] as const
 export const INVOICE_STATUS_LABELS: Record<string, string> = {
   not_required: 'Not Required',

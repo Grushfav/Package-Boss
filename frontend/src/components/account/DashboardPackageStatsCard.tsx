@@ -1,122 +1,75 @@
-import { DollarSign, MapPin, PackageCheck, Plane, Shield } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import {
-  computeDashboardPackageStats,
-  formatDashboardTotalDue,
-} from '../../lib/dashboardStats'
+import { computeDashboardPackageStats } from '../../lib/dashboardStats'
 import { useCustomerData } from '../../context/CustomerDataContext'
 import { LoadErrorBanner } from '../ui/LoadErrorBanner'
 
-function StatCard({
-  to,
-  icon: Icon,
-  label,
-  value,
-  sub,
-  loading,
-  className = '',
-}: {
-  to: string
-  icon: typeof DollarSign
-  label: string
-  value: string
-  sub?: string
-  loading: boolean
-  className?: string
-}) {
-  return (
-    <Link
-      to={to}
-      className={`block rounded-2xl border border-boss-gold/30 bg-card p-4 shadow-md shadow-boss-gold/20 transition-colors hover:border-boss-gold/50 hover:shadow-lg hover:shadow-boss-gold/25 sm:p-5 ${className}`}
-    >
-      <div className="flex gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-boss-gold/15 text-boss-gold">
-          <Icon className="h-5 w-5" strokeWidth={2} />
-        </div>
-        <div className="min-w-0">
-          <p className="text-xs font-medium uppercase tracking-wider text-muted">{label}</p>
-          {loading ? (
-            <p className="mt-2 text-sm text-muted">—</p>
-          ) : (
-            <>
-              <p className="mt-1 text-2xl font-black text-foreground">{value}</p>
-              {sub && <p className="mt-1 text-xs text-muted">{sub}</p>}
-            </>
-          )}
-        </div>
-      </div>
-    </Link>
-  )
-}
+const CARDS = [
+  {
+    key: 'received',
+    label: 'Received',
+    sub: 'At our Fort Lauderdale warehouse',
+    image: '/Warehouse.png',
+  },
+  {
+    key: 'transit',
+    label: 'In transit',
+    sub: 'En route to Jamaica',
+    image: '/TransitPlane.png',
+  },
+  {
+    key: 'customs',
+    label: 'Customs',
+    sub: 'Clearing Jamaican customs',
+    image: '/CustomAgent.png',
+  },
+  {
+    key: 'ready',
+    label: 'Ready pickup / delivery',
+    sub: 'Ready for pickup or delivery',
+    image: '/DeliveryVan.png',
+  },
+] as const
 
 export function DashboardPackageStatsCard() {
   const { dashboardStats, dashboardLoading, dashboardError, refreshAll } = useCustomerData()
   const stats = dashboardStats ?? computeDashboardPackageStats([])
   const loading = !dashboardStats && dashboardLoading
+  const values: Record<(typeof CARDS)[number]['key'], number> = {
+    received: stats.receivedFortLauderdale,
+    transit: stats.inTransit,
+    customs: stats.customs,
+    ready: stats.readyPickupDelivery,
+  }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs font-medium uppercase tracking-wider text-muted">Package overview</p>
-        <Link
-          to="/dashboard/packages"
-          className="text-xs font-semibold text-boss-gold hover:underline"
-        >
+    <section>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <p className="text-xs font-bold uppercase tracking-[0.18em] text-muted">Package overview</p>
+        <Link to="/dashboard/packages" className="text-xs font-semibold text-boss-gold hover:underline">
           View all packages →
         </Link>
       </div>
-
       {dashboardError && (
         <LoadErrorBanner message={dashboardError} onRetry={() => void refreshAll()} />
       )}
-
       <div className="grid grid-cols-2 gap-3">
-        <StatCard
-          to="/dashboard/packages"
-          icon={MapPin}
-          label="Received"
-          value={String(stats.receivedFortLauderdale)}
-          sub="At our Fort Lauderdale warehouse"
-          loading={loading}
-        />
-        <StatCard
-          to="/dashboard/packages"
-          icon={Plane}
-          label="In transit"
-          value={String(stats.inTransit)}
-          sub="En route to Jamaica"
-          loading={loading}
-        />
-        <StatCard
-          to="/dashboard/packages"
-          icon={Shield}
-          label="Customs"
-          value={String(stats.customs)}
-          sub="Clearing Jamaican customs"
-          loading={loading}
-        />
-        <StatCard
-          to="/dashboard/packages"
-          icon={PackageCheck}
-          label="Ready pickup / delivery"
-          value={String(stats.readyPickupDelivery)}
-          sub="Ready for pickup or delivery"
-          loading={loading}
-        />
-        <StatCard
-          to="/dashboard/packages"
-          icon={DollarSign}
-          label="Total due"
-          value={stats.totalDueJmd > 0 ? formatDashboardTotalDue(stats.totalDueJmd) : 'J$0'}
-          sub={
-            stats.handlingFeeJmd > 0
-              ? `Includes J$${stats.handlingFeeJmd} multi-package handling fee`
-              : 'Published bills awaiting payment'
-          }
-          loading={loading}
-          className="col-span-2"
-        />
+        {CARDS.map((card) => (
+          <Link
+            key={card.key}
+            to="/dashboard/packages"
+            className="relative overflow-hidden rounded-2xl border border-white/10 bg-card bg-cover bg-right p-4 shadow-lg shadow-black/30 transition-transform hover:-translate-y-0.5"
+            style={{
+              backgroundImage: `linear-gradient(100deg, rgba(6,8,14,0.94) 0%, rgba(6,8,14,0.78) 42%, rgba(6,8,14,0.28) 100%), url(${card.image})`,
+            }}
+          >
+            <p className="text-[11px] font-bold uppercase tracking-wider text-boss-gold">{card.label}</p>
+            <p className="mt-2 text-4xl font-black tabular-nums text-white">
+              {loading ? '—' : values[card.key]}
+            </p>
+            <p className="mt-2 max-w-[12rem] text-xs text-white/75">{card.sub}</p>
+          </Link>
+        ))}
       </div>
-    </div>
+    </section>
   )
 }

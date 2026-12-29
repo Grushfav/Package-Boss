@@ -32,6 +32,8 @@ import {
 import {
   fetchActivityLog,
   fetchAdminOverview,
+  fetchDimeAdminSummary,
+  type DimeAdminSummary,
   fetchMonthlyGrowth,
   fetchPackagesByStatus,
   fetchPreAlertsVsReceives,
@@ -335,6 +337,7 @@ function RequestLink({
 
 export function AdminOperationsPage() {
   const [overview, setOverview] = useState<AdminOverview | null>(null)
+  const [dimeSummary, setDimeSummary] = useState<DimeAdminSummary | null>(null)
   const [overviewError, setOverviewError] = useState<string | null>(null)
   const [detailsLoading, setDetailsLoading] = useState(true)
   const [reloadKey, setReloadKey] = useState(0)
@@ -359,8 +362,14 @@ export function AdminOperationsPage() {
 
     async function loadDashboard() {
       try {
-        const nextOverview = await fetchAdminOverview()
-        if (!cancelled) setOverview(nextOverview)
+        const [nextOverview, nextDime] = await Promise.all([
+          fetchAdminOverview(),
+          fetchDimeAdminSummary().catch(() => null),
+        ])
+        if (!cancelled) {
+          setOverview(nextOverview)
+          setDimeSummary(nextDime)
+        }
       } catch (err) {
         if (!cancelled) setOverviewError(getErrorMessage(err))
       }
@@ -522,6 +531,28 @@ export function AdminOperationsPage() {
             {[0, 1, 2, 3].map((item) => (
               <Skeleton key={item} className="h-32 rounded-2xl" />
             ))}
+          </div>
+        )}
+
+        {dimeSummary && (
+          <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <Link to="/admin/payments" className="contents">
+              <KpiCard
+                icon={Wallet}
+                label="Dime paid today"
+                value={dimeSummary.paid_today.toLocaleString('en-JM')}
+                detail={`${dimeSummary.failed_today.toLocaleString('en-JM')} failed today`}
+                tone="gold"
+              />
+            </Link>
+            <Link to="/admin/payments?status=unknown" className="contents">
+              <KpiCard
+                icon={CircleDollarSign}
+                label="Open Dime attempts"
+                value={dimeSummary.open_attempts.toLocaleString('en-JM')}
+                detail={`${dimeSummary.unprocessed_webhooks.toLocaleString('en-JM')} unprocessed webhooks`}
+              />
+            </Link>
           </div>
         )}
 

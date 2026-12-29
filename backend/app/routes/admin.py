@@ -26,6 +26,12 @@ from app.services.email_service import EmailServiceError, send_clerk_invite_emai
 from app.services.rate_limit_service import RateLimitExceeded, assert_clerk_invite_resend_allowed
 from app.services.reset_token_service import build_reset_url, generate_reset_token, store_invite_token
 from app.services.payment_service import list_admin_invoices
+from app.services.customer_commerce_service import (
+    advance_local_delivery,
+    get_local_delivery_settings,
+    list_open_local_deliveries,
+    set_local_delivery_enabled,
+)
 from app.services.notification_settings_service import (
     get_customer_email_notification_settings,
     set_customer_email_notifications_enabled,
@@ -494,6 +500,47 @@ def update_customer_email_notifications_setting():
     admin = get_user_from_jwt()
     settings = set_customer_email_notifications_enabled(enabled, updated_by=admin)
     return jsonify(settings)
+
+
+@admin_bp.route("/admin/settings/local-delivery", methods=["GET"])
+@admin_required()
+def get_local_delivery_setting():
+    return jsonify(get_local_delivery_settings())
+
+
+@admin_bp.route("/admin/settings/local-delivery", methods=["PATCH"])
+@admin_required()
+def update_local_delivery_setting():
+    data = request.get_json(silent=True) or {}
+    if "enabled" not in data:
+        return _error("enabled is required")
+
+    enabled = data.get("enabled")
+    if not isinstance(enabled, bool):
+        return _error("enabled must be a boolean")
+
+    admin = get_user_from_jwt()
+    return jsonify(set_local_delivery_enabled(enabled, updated_by=admin))
+
+
+@admin_bp.route("/admin/local-deliveries", methods=["GET"])
+@admin_required()
+def list_admin_local_deliveries():
+    return jsonify({"local_deliveries": list_open_local_deliveries()})
+
+
+@admin_bp.route("/admin/local-deliveries/<delivery_id>", methods=["PATCH"])
+@admin_required()
+def update_admin_local_delivery(delivery_id: str):
+    data = request.get_json(silent=True) or {}
+    status = data.get("status")
+    if not isinstance(status, str):
+        return _error("status is required")
+    try:
+        delivery = advance_local_delivery(delivery_id, status)
+    except ValueError as exc:
+        return _error(str(exc), 400)
+    return jsonify({"delivery": delivery})
 
 
 def _parse_invoice_day(value: str | None, *, end: bool = False) -> datetime | None:

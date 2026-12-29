@@ -12,7 +12,8 @@ import { db } from '../db/index.js'
 import { auditLogs, users } from '../db/schema/index.js'
 import { auditLogToDict } from '../lib/auditDto.js'
 import { announcementToDict, broadcastJobToDict } from '../lib/announcementDto.js'
-import { sendError } from '../lib/errors.js'
+import { handleRouteError, sendError } from '../lib/errors.js'
+import { routeParam } from '../lib/routeParams.js'
 import { clerkToDict } from '../lib/userDto.js'
 import { permissionRequired, requireAdmin, type AuthRequest } from '../middleware/auth.js'
 import {
@@ -44,6 +45,20 @@ import {
   getCustomerEmailNotificationSettings,
   setCustomerEmailNotificationsEnabled,
 } from '../services/notificationSettingsService.js'
+import {
+  disableAdminDimeCard,
+  getAdminDimeAttempt,
+  getDimeAdminSummary,
+  listAdminDimeAttempts,
+  listAdminDimeCardRequests,
+  listAdminDimeCards,
+  listAdminDimeWebhooks,
+  reconcileAdminDimeAttempt,
+  reconcileAdminDimeRefund,
+  refundAdminDimeAttempt,
+  reprocessAdminDimeWebhook,
+} from '../services/dimeAdminService.js'
+import { ensureDimeSchema } from '../services/dimeSchema.js'
 import { listAdminInvoices } from '../services/paymentService.js'
 import { RateLimitExceeded, assertClerkInviteResendAllowed } from '../services/rateLimitService.js'
 import { parseInvoiceDay } from '../lib/dates.js'
@@ -478,6 +493,7 @@ adminRouter.get('/admin/invoices', requireAdmin, async (req, res) => {
   if (limit < 1 || limit > 100) return sendError(res, 'limit must be between 1 and 100')
   if (offset < 0) return sendError(res, 'offset must be zero or greater')
 
+  await ensureDimeSchema()
   const payload = await listAdminInvoices({
     dateFrom,
     dateTo,
@@ -487,4 +503,189 @@ adminRouter.get('/admin/invoices', requireAdmin, async (req, res) => {
     offset,
   })
   return res.json(payload)
+})
+
+const DIME_ATTEMPT_STATUSES = ['created', 'pending', 'paid', 'failed', 'unknown'] as const
+
+function parseAdminListPaging(req: { query: Record<string, unknown> }) {
+  let limit: number
+  let offset: number
+  try {
+    limit = parseInt(String(req.query.limit ?? 25), 10)
+    offset = parseInt(String(req.query.offset ?? 0), 10)
+  } catch {
+    throw new Error('limit and offset must be integers')
+  }
+  if (!Number.isFinite(limit) || !Number.isFinite(offset)) {
+    throw new Error('limit and offset must be integers')
+  }
+  if (limit < 1 || limit > 100) throw new Error('limit must be between 1 and 100')
+  if (offset < 0) throw new Error('offset must be zero or greater')
+  return { limit, offset }
+}
+
+adminRouter.get('/admin/dime/summary', requireAdmin, async (_req, res) => {
+  try {
+    await ensureDimeSchema()
+    return res.json(await getDimeAdminSummary())
+  } catch (err) {
+    return handleRouteError(res, err)
+  }
+})
+
+adminRouter.get('/admin/dime/attempts', requireAdmin, async (req, res) => {
+  const status = String(req.query.status ?? '')
+    .trim()
+    .toLowerCase()
+  if (status && !(DIME_ATTEMPT_STATUSES as readonly string[]).includes(status)) {
+    return sendError(res, 'Invalid payment status')
+  }
+
+  let dateFrom: Date | null
+  let dateTo: Date | null
+  try {
+    dateFrom = parseInvoiceDay(req.query.from as string | undefined)
+    dateTo = parseInvoiceDay(req.query.to as string | undefined, true)
+  } catch (err) {
+    return sendError(res, err instanceof Error ? err.message : String(err))
+  }
+
+  try {
+    const { limit, offset } = parseAdminListPaging(req)
+    await ensureDimeSchema()
+    return res.json(
+      await listAdminDimeAttempts({
+        dateFrom,
+        dateTo,
+        status: status || null,
+        query: req.query.q as string | undefined,
+        limit,
+        offset,
+      }),
+    )
+  } catch (err) {
+    return handleRouteError(res, err)
+  }
+})
+
+adminRouter.get('/admin/dime/attempts/:attemptId', requireAdmin, async (req, res) => {
+  const attemptId = routeParam(req.params.attemptId)
+  if (!validateUuid(attemptId)) return sendError(res, 'Invalid payment attempt')
+  try {
+    await ensureDimeSchema()
+    return res.json(await getAdminDimeAttempt(attemptId))
+  } catch (err) {
+    return handleRouteError(res, err)
+  }
+})
+
+adminRouter.post('/admin/dime/attempts/:attemptId/reconcile', requireAdmin, async (req: AuthRequest, res) => {
+  const attemptId = routeParam(req.params.attemptId)
+  if (!validateUuid(attemptId)) return sendError(res, 'Invalid payment attempt')
+  try {
+    await ensureDimeSchema()
+    return res.json(await reconcileAdminDimeAttempt(attemptId, req.user!))
+  } catch (err) {
+    return handleRouteError(res, err)
+  }
+})
+
+adminRouter.post('/admin/dime/attempts/:attemptId/refunds', requireAdmin, async (req: AuthRequest, res) => {
+  const attemptId = routeParam(req.params.attemptId)
+  if (!validateUuid(attemptId)) return sendError(res, 'Invalid payment attempt')
+  try {
+    await ensureDimeSchema()
+    return res.json(
+      await refundAdminDimeAttempt(attemptId, req.user!, {
+        amount: req.body?.amount,
+        reason: req.body?.reason,
+      }),
+    )
+  } catch (err) {
+    return handleRouteError(res, err)
+  }
+})
+
+adminRouter.post('/admin/dime/refunds/:refundId/reconcile', requireAdmin, async (req: AuthRequest, res) => {
+  const refundId = routeParam(req.params.refundId)
+  if (!validateUuid(refundId)) return sendError(res, 'Invalid refund')
+  try {
+    await ensureDimeSchema()
+    return res.json(await reconcileAdminDimeRefund(refundId, req.user!))
+  } catch (err) {
+    return handleRouteError(res, err)
+  }
+})
+
+adminRouter.get('/admin/dime/cards', requireAdmin, async (req, res) => {
+  try {
+    const { limit, offset } = parseAdminListPaging(req)
+    await ensureDimeSchema()
+    return res.json(
+      await listAdminDimeCards({
+        query: req.query.q as string | undefined,
+        includeDisabled: String(req.query.include_disabled ?? '') === '1',
+        limit,
+        offset,
+      }),
+    )
+  } catch (err) {
+    return handleRouteError(res, err)
+  }
+})
+
+adminRouter.post('/admin/dime/cards/:cardId/disable', requireAdmin, async (req: AuthRequest, res) => {
+  const cardId = routeParam(req.params.cardId)
+  if (!validateUuid(cardId)) return sendError(res, 'Invalid saved card')
+  try {
+    await ensureDimeSchema()
+    return res.json(await disableAdminDimeCard(cardId, req.user!))
+  } catch (err) {
+    return handleRouteError(res, err)
+  }
+})
+
+adminRouter.get('/admin/dime/card-requests', requireAdmin, async (req, res) => {
+  try {
+    const { limit, offset } = parseAdminListPaging(req)
+    await ensureDimeSchema()
+    return res.json(
+      await listAdminDimeCardRequests({
+        status: String(req.query.status ?? '').trim() || null,
+        query: req.query.q as string | undefined,
+        limit,
+        offset,
+      }),
+    )
+  } catch (err) {
+    return handleRouteError(res, err)
+  }
+})
+
+adminRouter.get('/admin/dime/webhooks', requireAdmin, async (req, res) => {
+  try {
+    const { limit, offset } = parseAdminListPaging(req)
+    await ensureDimeSchema()
+    return res.json(
+      await listAdminDimeWebhooks({
+        query: req.query.q as string | undefined,
+        unprocessedOnly: String(req.query.unprocessed ?? '') === '1',
+        limit,
+        offset,
+      }),
+    )
+  } catch (err) {
+    return handleRouteError(res, err)
+  }
+})
+
+adminRouter.post('/admin/dime/webhooks/:eventId/reprocess', requireAdmin, async (req: AuthRequest, res) => {
+  const eventId = routeParam(req.params.eventId).trim()
+  if (!eventId) return sendError(res, 'Invalid webhook event')
+  try {
+    await ensureDimeSchema()
+    return res.json(await reprocessAdminDimeWebhook(eventId, req.user!))
+  } catch (err) {
+    return handleRouteError(res, err)
+  }
 })

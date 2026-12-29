@@ -16,6 +16,7 @@ export interface AdminInvoice extends PaymentCheckout {
   customer_name?: string | null
   shipping_id?: string | null
   packages_jmd: number
+  dime_attempt_id?: string | null
 }
 
 export interface AdminInvoiceSummary {
@@ -271,4 +272,250 @@ export async function updateCustomerEmailNotificationSettings(
     { enabled },
   )
   return data
+}
+
+export interface LocalDeliverySettings {
+  local_delivery_enabled: boolean
+  updated_at: string | null
+}
+
+export async function fetchLocalDeliverySettings(): Promise<LocalDeliverySettings> {
+  const { data } = await api.get<LocalDeliverySettings>('/admin/settings/local-delivery')
+  return data
+}
+
+export async function updateLocalDeliverySettings(enabled: boolean): Promise<LocalDeliverySettings> {
+  const { data } = await api.patch<LocalDeliverySettings>('/admin/settings/local-delivery', {
+    enabled,
+  })
+  return data
+}
+
+
+export interface DimeAdminSummary {
+  paid_today: number
+  failed_today: number
+  open_attempts: number
+  unprocessed_webhooks: number
+  open_refunds: number
+}
+
+export interface DimeAdminRefund {
+  id: string
+  attempt_id: string
+  amount_jmd: number
+  reason: string
+  status: string
+  provider_refund_token: string | null
+  error_code: string | null
+  created_at: string | null
+  completed_at: string | null
+}
+
+export interface DimeAdminAttempt {
+  id: string
+  customer_id: string
+  customer_name: string | null
+  shipping_id: string | null
+  customer_email: string | null
+  origin_id: string
+  package_ids: string[]
+  packages: Array<{
+    id: string
+    tracking_number: string | null
+    status: string | null
+    billing_status: string | null
+  }>
+  amount_jmd: number
+  currency: string
+  status: string
+  provider_order_token: string | null
+  provider_transaction_token: string | null
+  checkout_id: string | null
+  invoice_number: string | null
+  saved_card: {
+    id: string
+    brand: string | null
+    last_four: string | null
+    expiry: string | null
+  } | null
+  error_code: string | null
+  refunded_jmd: number
+  remaining_refundable_jmd: number
+  refunds: DimeAdminRefund[]
+  created_at: string | null
+  updated_at: string | null
+  paid_at: string | null
+}
+
+export interface DimeAdminCard {
+  id: string
+  customer_id: string
+  customer_name: string | null
+  shipping_id: string | null
+  brand: string | null
+  last_four: string | null
+  expiry: string | null
+  consent_at: string | null
+  disabled_at: string | null
+  created_at: string | null
+  active: boolean
+}
+
+export interface DimeAdminCardRequest {
+  id: string
+  customer_id: string
+  customer_name: string | null
+  shipping_id: string | null
+  reference_id: string
+  status: string
+  saved_card_id: string | null
+  last_four: string | null
+  brand: string | null
+  created_at: string | null
+  updated_at: string | null
+}
+
+export interface DimeAdminWebhook {
+  event_id: string
+  event_type: string
+  resource_id: string | null
+  last_error: string | null
+  received_at: string | null
+  processed_at: string | null
+}
+
+export async function fetchDimeAdminSummary(): Promise<DimeAdminSummary> {
+  const { data } = await api.get<DimeAdminSummary>('/admin/dime/summary')
+  return data
+}
+
+export async function fetchDimeAdminAttempts(params: {
+  from?: string
+  to?: string
+  status?: string
+  q?: string
+  limit?: number
+  offset?: number
+}): Promise<{ attempts: DimeAdminAttempt[]; total: number; limit: number; offset: number }> {
+  const { data } = await api.get<{
+    attempts: DimeAdminAttempt[]
+    total: number
+    limit: number
+    offset: number
+  }>('/admin/dime/attempts', {
+    params: {
+      from: params.from || undefined,
+      to: params.to || undefined,
+      status: params.status || undefined,
+      q: params.q || undefined,
+      limit: params.limit,
+      offset: params.offset,
+    },
+  })
+  return data
+}
+
+export async function fetchDimeAdminAttempt(id: string): Promise<DimeAdminAttempt> {
+  const { data } = await api.get<{ attempt: DimeAdminAttempt }>(`/admin/dime/attempts/${id}`)
+  return data.attempt
+}
+
+export async function reconcileDimeAdminAttempt(id: string): Promise<DimeAdminAttempt> {
+  const { data } = await api.post<{ attempt: DimeAdminAttempt }>(`/admin/dime/attempts/${id}/reconcile`)
+  return data.attempt
+}
+
+export async function refundDimeAdminAttempt(
+  id: string,
+  payload: { amount?: number; reason: string },
+): Promise<DimeAdminAttempt> {
+  const { data } = await api.post<{ attempt: DimeAdminAttempt }>(
+    `/admin/dime/attempts/${id}/refunds`,
+    payload,
+  )
+  return data.attempt
+}
+
+export async function reconcileDimeAdminRefund(id: string): Promise<DimeAdminAttempt> {
+  const { data } = await api.post<{ attempt: DimeAdminAttempt }>(`/admin/dime/refunds/${id}/reconcile`)
+  return data.attempt
+}
+
+export async function fetchDimeAdminCards(params: {
+  q?: string
+  include_disabled?: boolean
+  limit?: number
+  offset?: number
+}): Promise<{ cards: DimeAdminCard[]; total: number; limit: number; offset: number }> {
+  const { data } = await api.get<{
+    cards: DimeAdminCard[]
+    total: number
+    limit: number
+    offset: number
+  }>('/admin/dime/cards', {
+    params: {
+      q: params.q || undefined,
+      include_disabled: params.include_disabled ? '1' : undefined,
+      limit: params.limit,
+      offset: params.offset,
+    },
+  })
+  return data
+}
+
+export async function disableDimeAdminCard(id: string): Promise<DimeAdminCard> {
+  const { data } = await api.post<{ card: DimeAdminCard }>(`/admin/dime/cards/${id}/disable`)
+  return data.card
+}
+
+export async function fetchDimeAdminCardRequests(params: {
+  status?: string
+  q?: string
+  limit?: number
+  offset?: number
+}): Promise<{ requests: DimeAdminCardRequest[]; total: number; limit: number; offset: number }> {
+  const { data } = await api.get<{
+    requests: DimeAdminCardRequest[]
+    total: number
+    limit: number
+    offset: number
+  }>('/admin/dime/card-requests', {
+    params: {
+      status: params.status || undefined,
+      q: params.q || undefined,
+      limit: params.limit,
+      offset: params.offset,
+    },
+  })
+  return data
+}
+
+export async function fetchDimeAdminWebhooks(params: {
+  q?: string
+  unprocessed?: boolean
+  limit?: number
+  offset?: number
+}): Promise<{ events: DimeAdminWebhook[]; total: number; limit: number; offset: number }> {
+  const { data } = await api.get<{
+    events: DimeAdminWebhook[]
+    total: number
+    limit: number
+    offset: number
+  }>('/admin/dime/webhooks', {
+    params: {
+      q: params.q || undefined,
+      unprocessed: params.unprocessed ? '1' : undefined,
+      limit: params.limit,
+      offset: params.offset,
+    },
+  })
+  return data
+}
+
+export async function reprocessDimeAdminWebhook(eventId: string): Promise<DimeAdminWebhook> {
+  const { data } = await api.post<{ event: DimeAdminWebhook }>(
+    `/admin/dime/webhooks/${encodeURIComponent(eventId)}/reprocess`,
+  )
+  return data.event
 }

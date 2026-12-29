@@ -42,7 +42,7 @@ function collectServerRoutePatterns(): string[] {
   for (const file of routeFiles) {
     const content = readFileSync(join(SERVER_ROUTES_DIR, file), 'utf8')
     const re =
-      /(?:Router|staffRouter|adminRouter|authRouter|uploadsRouter|packagesRouter|meRouter|preAlertsRouter|deliveryRequestsRouter|bankTransferProofsRouter|announcementsRouter|healthRouter|parishesRouter|ratesRouter)\.(?:get|post|patch|put|delete|all)\(\s*['`]([^'`]+)['`]/g
+      /\w*[Rr]outer\.(?:get|post|patch|put|delete|all)\(\s*['`]([^'`]+)['`]/g
     let m: RegExpExecArray | null
     while ((m = re.exec(content)) !== null) {
       patterns.push(m[1])

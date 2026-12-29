@@ -151,7 +151,7 @@ export function CustomerOnboardingTour({ justSignedUp = false }: { justSignedUp?
               </div>
               <p className="text-sm text-muted">
                 Put this on <span className="font-semibold text-foreground">address line 2</span> at
-                checkout. It also appears in the site header — tap it anytime to return to your dashboard.
+                checkout. It also sits at the top of your dashboard.
               </p>
             </>
           )}
