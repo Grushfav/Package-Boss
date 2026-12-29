@@ -269,10 +269,10 @@ export function AdminDashboard() {
                   accent="gold"
                 />
                 <ToolLink
-                  to="/warehouse/requests"
+                  to="/admin/dispatch"
                   icon={Truck}
                   title="Local delivery"
-                  description="Review requests and manage delivery runs."
+                  description="Assign drivers, watch SLA risk, and review delivery photos."
                   accent="green"
                 />
                 <ToolLink

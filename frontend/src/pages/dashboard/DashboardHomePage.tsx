@@ -7,6 +7,7 @@ import { BusinessAccountBadge } from '../../components/account/BusinessAccountBa
 import { DashboardPackageStatsCard } from '../../components/account/DashboardPackageStatsCard'
 import { useAuth } from '../../context/AuthContext'
 import { useCustomerData } from '../../context/CustomerDataContext'
+import { statusMeta } from '../../lib/deliveryUi'
 import type { Package } from '../../types'
 
 function money(value: number) {
@@ -180,7 +181,7 @@ export function DashboardHomePage() {
               </span>
               <span className="mt-1 block text-xs font-medium text-black/70 sm:text-sm">
                 {commerce.active_delivery
-                  ? `${commerce.active_delivery.reference} is ${commerce.active_delivery.status.replaceAll('_', ' ')}`
+                  ? `${commerce.active_delivery.reference} · ${statusMeta(commerce.active_delivery.status).label}`
                   : 'Schedule a pickup and drop-off within Jamaica'}
               </span>
             </span>

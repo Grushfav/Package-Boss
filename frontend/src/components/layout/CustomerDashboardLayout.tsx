@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   LogOut,
   Package,
+  Truck,
   User,
   Wallet,
 } from 'lucide-react'
@@ -83,6 +84,7 @@ export function CustomerDashboardLayout() {
       shortLabel: 'Packages',
       badge: actionCount,
     },
+    { to: '/dashboard/local-delivery', icon: Truck, label: 'Local delivery', shortLabel: 'Deliver' },
     { to: '/dashboard/wallet', icon: Wallet, label: 'Wallet / Points', shortLabel: 'Wallet' },
     { to: '/dashboard/rates', icon: DollarSign, label: 'Rates', shortLabel: 'Rates' },
     { to: '/dashboard/pay', icon: CreditCard, label: 'Pay online', shortLabel: 'Pay' },
