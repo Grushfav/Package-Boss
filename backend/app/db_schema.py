@@ -51,6 +51,14 @@ def _migrate_trn_columns(app, columns: set[str]) -> None:
 def ensure_schema(app) -> None:
     """Apply lightweight schema patches for databases created before Phase 3."""
     inspector = inspect(db.engine)
+    tables = set(inspector.get_table_names())
+
+    # `flask db upgrade` boots the Flask app before Alembic runs. A fresh
+    # database has no `users` table yet, so startup must not create dependent
+    # tables (data_deletion_requests FKs to users) or call create_all().
+    # Migrations own the first schema; these patches only backfill existing DBs.
+    if "users" not in tables:
+        return
 
     if "users" in inspector.get_table_names():
         columns = {col["name"] for col in inspector.get_columns("users")}
